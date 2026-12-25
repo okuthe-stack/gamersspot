@@ -37,3 +37,8 @@ dialog form{display:flex;flex-direction:column;gap:10px}
 .bell{position:relative}
 .count{background:#d93025;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:0 6px;margin-left:4px}
 .card.new{border-left:4px solid var(--acc)}
+
+/* Five tabs on narrow phones */
+nav{gap:2px;padding-inline:4px}
+nav button{white-space:nowrap;font-size:13px}
+nav .count{margin-left:2px;padding:0 4px}
