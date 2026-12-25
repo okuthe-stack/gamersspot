@@ -1,0 +1,63 @@
+// GamersSpot "push" Edge Function: sends one notification to the player's phones.
+// Turn "Verify JWT" OFF for it. The database calls it with only a notification id,
+// and everything else is read from the database, so a caller cannot choose the text or the receiver.
+import webpush from 'npm:web-push@3.6.7';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const TEXT: Record<string, string> = {
+  message: 'sent you a message', squad: 'added you to a squad', like: 'liked your reel', comment: 'commented on your reel',
+  tournament: 'updated a tournament you joined', request: 'invited you to play', accepted: 'accepted your invite',
+};
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')?.trim();
+  const privateKey = Deno.env.get('VAPID_PRIVATE_KEY')?.trim();
+  if (!publicKey || !privateKey) return reply({ error: 'VAPID secrets are missing' }, 500);
+  // The app asks for the public key when a player turns notifications on.
+  if (req.method === 'GET') return reply({ key: publicKey });
+
+  const { id } = await req.json().catch(() => ({}));
+  if (!Number.isInteger(id)) return reply({ error: 'bad request' }, 400);
+
+  const secrets = Deno.env.get('SUPABASE_SECRET_KEYS');
+  const db = createClient(Deno.env.get('SUPABASE_URL')!,
+    (secrets && JSON.parse(secrets).default) || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+  // Claim the notification: only a new one that has not been sent yet.
+  const { data: note, error } = await db.from('notifications').update({ pushed_at: new Date().toISOString() })
+    .eq('id', id).is('pushed_at', null).gt('created_at', new Date(Date.now() - 600000).toISOString())
+    .select('user_id,actor,type,ref').maybeSingle();
+  if (error) { console.error(error.message); return reply({ error: 'database' }, 500); }
+  if (!note) return reply({ sent: 0 });
+
+  const { data: actor } = await db.from('profiles').select('username').eq('id', note.actor).maybeSingle();
+  const { data: phones } = await db.from('push_subscriptions').select('endpoint,p256dh,auth')
+    .eq('user_id', note.user_id).order('created_at', { ascending: false }).limit(10);
+
+  // The address push services use to identify the sender.
+  webpush.setVapidDetails('https://willowy-gumdrop-905c22.netlify.app', publicKey, privateKey);
+  // The message itself is left out, so it never shows on a locked screen.
+  const payload = JSON.stringify({ body: `@${actor?.username || 'player'} ${TEXT[note.type] || 'sent you an update'}`, type: note.type, ref: note.ref });
+
+  let sent = 0;
+  await Promise.all((phones || []).map(async (p) => {
+    try {
+      await webpush.sendNotification({ endpoint: p.endpoint, keys: { p256dh: p.p256dh, auth: p.auth } }, payload,
+        { TTL: 86400, urgency: 'high' });
+      sent++;
+    } catch (e) {
+      const status = (e as { statusCode?: number }).statusCode;
+      // 404 or 410 means that phone no longer accepts notifications.
+      if (status === 404 || status === 410) await db.from('push_subscriptions').delete().eq('endpoint', p.endpoint);
+      else console.error('push failed', status, (e as Error).message);
+    }
+  }));
+  return reply({ sent });
+});

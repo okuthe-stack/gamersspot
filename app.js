@@ -90,8 +90,9 @@ async function show() {
   } else {
     const blocked = await run(db.from('blocks').select('blocked'));
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
+    const phone = await pushCard();
     if (mine !== turn) return;
-    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` +
+    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
       '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button></div>');
   }
@@ -324,6 +325,51 @@ async function shrink(file) {
   return new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error('Could not read that photo')), 'image/jpeg', 0.8));
 }
 
+// Phone notifications
+const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let pushKey = null;
+async function pushSubscription() {
+  const worker = await navigator.serviceWorker.getRegistration();
+  return worker ? worker.pushManager.getSubscription() : null;
+}
+async function savePush(sub) {
+  const { endpoint, keys } = sub.toJSON();
+  await run(db.rpc('save_push', { p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth }));
+}
+// Fetched before the button is pressed: iPhones only allow subscribing right after a tap.
+async function loadPushKey() {
+  if (pushKey) return;
+  const { data } = await db.functions.invoke('push', { method: 'GET' });
+  pushKey = data?.key || null;
+}
+async function pushCard() {
+  const card = text => `<div class="card"><b>Phone notifications</b>${text}</div>`;
+  if (!pushable) {
+    return card(/iPhone|iPad/.test(navigator.userAgent)
+      ? '<p class="mut">On iPhone, first use Share, then Add to Home Screen, and open GamersSpot from there.</p>'
+      : '<p class="mut">This browser cannot show notifications.</p>');
+  }
+  if (Notification.permission === 'denied') return card('<p class="mut">Blocked. Allow notifications for this site in your browser or phone settings.</p>');
+  const sub = await pushSubscription();
+  if (sub && Notification.permission === 'granted') return card('<p class="mut">On for this device ✓</p><button class="ghost" data-a="pushoff">Turn off</button>');
+  loadPushKey().catch(() => {});
+  return card('<p class="mut">Get an alert for new messages and invites, even when the app is closed.</p><button class="btn" data-a="pushon">Turn on</button>');
+}
+async function stopPush() {
+  const sub = pushable && await pushSubscription();
+  if (!sub) return;
+  await db.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  await sub.unsubscribe();
+}
+// Where a tapped notification leads.
+async function openNote({ type, ref }) {
+  if (!user || !me) return;
+  dialog.close(); if (viewer.open) viewer.close();
+  chat = null; cup = null; tab = 'alerts';
+  if (type === 'message' || type === 'squad') await actions.openchat(ref);
+  await show();
+}
+
 // Notifications
 const seenKey = () => 'reelsSeen:' + user.id;
 function seeReels(latest) {
@@ -357,8 +403,10 @@ async function showAlerts(mine) {
     .order('created_at', { ascending: false }).limit(40));
   const ids = notes.filter(n => n.type === 'request' || n.type === 'accepted').map(n => n.ref);
   const requests = ids.length ? await run(db.from('play_requests').select('id,game,status').in('id', ids)) : [];
+  // Offer notifications here too, until the player has answered.
+  const offer = pushable && Notification.permission === 'default' ? await pushCard() : '';
   if (mine !== turn) return;
-  screen('Notifications', (newReels ? `<div class="card new"><p>New reels to watch</p><button class="btn" data-a="tab" data-v="reels">Watch</button></div>` : '') +
+  screen('Notifications', offer + (newReels ? `<div class="card new"><p>New reels to watch</p><button class="btn" data-a="tab" data-v="reels">Watch</button></div>` : '') +
     (notes.map(n => {
       const request = requests.find(r => String(r.id) === n.ref), name = esc(n.profiles.username);
       const go = n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">Open chat</button>`
@@ -496,7 +544,22 @@ const actions = {
     await run(db.storage.from('clips').remove([el.dataset.path]));
   },
   async unblock(v) { await run(db.from('blocks').delete().eq('blocked', v)); },
-  async signout() { await db.auth.signOut(); return false; }
+  async pushon() {
+    // The permission question must come first, while the tap still counts.
+    if (await Notification.requestPermission() !== 'granted') return;
+    await loadPushKey();
+    if (!pushKey) throw new Error('Notifications are not set up yet. Try again in a moment.');
+    const worker = await navigator.serviceWorker.ready;
+    await (await worker.pushManager.getSubscription())?.unsubscribe();
+    const bytes = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    await savePush(await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+  },
+  async pushoff() { await stopPush(); },
+  async signout() {
+    // So this phone stops getting the signed-out player's alerts.
+    try { await stopPush(); } catch {}
+    await db.auth.signOut(); return false;
+  }
 };
 
 document.addEventListener('click', async e => {
@@ -624,8 +687,15 @@ async function signedIn(session) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe();
     await refreshCounts();
+    // Keeps the saved phone address up to date.
+    if (pushable && Notification.permission === 'granted') pushSubscription().then(sub => sub && savePush(sub)).catch(() => {});
   }
   await show();
+  const tapped = location.hash.startsWith('#open=') && decodeURIComponent(location.hash.slice(6)).split(':');
+  if (tapped && user && me) {
+    history.replaceState(null, '', location.pathname);
+    await openNote({ type: tapped[0], ref: tapped[1] });
+  }
 }
 
 if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
@@ -641,4 +711,7 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
   });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user && me) refreshCounts(); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.addEventListener('message', e => openNote(e.data).catch(oops));
+}
