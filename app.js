@@ -1,0 +1,370 @@
+const GAMES = ['eFootball', 'PUBG Mobile'];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let db, user, me, tab = 'find', game = 'All', postGame = GAMES[0], chat = null, channel, turn = 0;
+
+let unread = 0, newReels = 0;
+const badge = n => n ? `<span class="count">${n > 9 ? '9+' : n}</span>` : '';
+
+// Throws on any database error so one handler can show it.
+async function run(query) { const { data, error } = await query; if (error) throw error; return data; }
+const oops = e => alert(e.message || 'Something went wrong. Check your connection.');
+const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
+  $('#top').innerHTML = `${chat ? '<button class="ghost" data-a="back" aria-label="Back">‹</button>' : ''}<h1>${esc(title)}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="Notifications">🔔${badge(unread)}</button>` : ''}`;
+  $('#main').innerHTML = body;
+  $('#bar').innerHTML = bar;
+  $('#nav').innerHTML = nav ? [['find','🎮 Find'],['reels','🎬 Reels'],['chats','💬 Chats'],['me','👤 Me']].map(([k,l]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}">${l}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
+};
+
+function authScreen() {
+  screen('GamersSpot', `<form class="card" data-f="auth"><p>Find players, form squads and chat.</p>
+    <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+    <input name="password" type="password" placeholder="Password (8 characters or more)" minlength="8" autocomplete="current-password" required>
+    <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button></form>`, { nav: false });
+}
+function profileFields(p = {}) {
+  return `<input name="username" placeholder="Username (a-z, 0-9, _)" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
+    <textarea name="bio" maxlength="160" placeholder="Bio">${esc(p.bio)}</textarea>
+    <input name="efootball_id" maxlength="40" placeholder="eFootball ID" value="${esc(p.efootball_id)}">
+    <input name="pubg_id" maxlength="40" placeholder="PUBG Mobile ID" value="${esc(p.pubg_id)}">
+    <p class="mut">Signed-in players can see your profile and game IDs.</p>`;
+}
+
+async function show() {
+  const mine = ++turn;
+  if (!user) return authScreen();
+  if (!me) return screen('Create your profile', `<form class="card" data-f="profile">${profileFields()}<button class="btn">Start</button></form>`, { nav: false });
+  if (chat) return showChat(mine);
+  if (tab === 'find') {
+    let query = db.from('posts').select('id,game,body,author,created_at,profiles(username,efootball_id,pubg_id)');
+    if (game !== 'All') query = query.eq('game', game);
+    const posts = await run(query.order('created_at', { ascending: false }).limit(50));
+    if (mine !== turn) return;
+    // A live update redraws the screen, so keep what is being typed and where the reader is.
+    const box = $('textarea[name=body]');
+    const draft = box?.value || '', typing = !!box && document.activeElement === box;
+    const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
+    const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? 'All games' : g}</option>`).join('');
+    screen('Find players', `<div class="card"><select id="game" aria-label="Show posts for">${options(['All', ...GAMES], game)}</select></div>
+      <form class="card" data-f="post"><select id="postgame" aria-label="Game for your post">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="Looking for a teammate or rival?" required></textarea><button class="btn">Post</button></form>` +
+      (posts.map(p => `<article class="card"><b>@${esc(p.profiles.username)} · ${esc(p.game)}</b><p class="wrap">${esc(p.body)}</p>
+        <p class="mut">${new Date(p.created_at).toLocaleString()} · Game ID: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || 'not added')}</p>
+        <div class="row">${p.author === user.id
+          ? `<button class="ghost" data-a="delpost" data-v="${p.id}">Delete</button>`
+          : `<button class="btn" data-a="invite" data-v="${p.author}" data-g="${esc(p.game)}">Invite to play</button><button class="ghost" data-a="dm" data-v="${p.author}">Message</button><button class="ghost" data-a="player" data-v="${p.author}" data-n="${esc(p.profiles.username)}">Report or block</button>`}</div></article>`).join('')
+        || '<p class="card mut">No posts yet. Be the first.</p>'));
+    const fresh = $('textarea[name=body]');
+    fresh.value = draft;
+    if (typing) { fresh.focus(); fresh.setSelectionRange(start, end); }
+    $('#main').scrollTop = scroll;
+  } else if (tab === 'reels') {
+    await showReels(mine);
+  } else if (tab === 'alerts') {
+    await showAlerts(mine);
+  } else if (tab === 'chats') {
+    const chats = await run(db.from('chats').select('id,name,is_group,created_at,chat_members(user_id,profiles(username)),messages(body,created_at)')
+      .order('created_at', { referencedTable: 'messages', ascending: false }).limit(1, { referencedTable: 'messages' }));
+    if (mine !== turn) return;
+    const latest = c => c.messages[0]?.created_at || c.created_at;
+    chats.sort((a, b) => latest(b).localeCompare(latest(a)));
+    screen('Chats', `<form class="card" data-f="squad"><b>New squad</b><input name="name" maxlength="40" placeholder="Squad name" required>
+      <input name="players" placeholder="Usernames, separated by commas" autocapitalize="none" required><button class="btn">Create squad</button></form>` +
+      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}"><b>${esc(title(c))}</b><p class="mut">${esc(c.messages[0]?.body.slice(0, 60) || 'No messages yet')}</p></button>`).join('')
+        || '<p class="card mut">No chats yet. Message someone from Find.</p>'));
+  } else {
+    const blocked = await run(db.from('blocks').select('blocked'));
+    const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
+    if (mine !== turn) return;
+    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` +
+      (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
+      '<div class="card"><button class="ghost" data-a="signout">Sign out</button></div>');
+  }
+}
+const others = c => c.chat_members.filter(m => m.user_id !== user.id);
+const title = c => c.is_group ? c.name : '@' + (others(c)[0]?.profiles.username || 'player');
+const other = c => c.is_group ? '' : others(c)[0]?.user_id || '';
+
+async function showChat(mine) {
+  const msgs = await run(db.from('messages').select('id,body,sender,profiles(username)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
+  if (mine !== turn || !chat) return;
+  await markRead(q => q.eq('ref', chat.id));
+  if (mine !== turn || !chat) return;
+  const draft = $('#text')?.value || '';
+  screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${esc(m.body)}</div>`).join('')}</div>`, {
+    nav: false,
+    action: chat.group ? '<button class="ghost" data-a="leave">Leave</button>'
+      : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">Report or block</button>`,
+    bar: '<form class="composer" data-f="msg"><input id="text" name="body" maxlength="1000" placeholder="Message" autocomplete="off" required><button class="btn">Send</button></form>'
+  });
+  $('#text').value = draft;
+  $('#main').scrollTop = $('#main').scrollHeight;
+}
+
+// Reels
+let muted = true, watcher;
+const dialog = document.body.appendChild(document.createElement('dialog'));
+function openDialog(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
+
+async function showReels(mine) {
+  // clips links to profiles two ways (author and likes), so the author link is named.
+  const clips = await run(db.from('clips').select('id,game,caption,path,author,profiles!clips_author_fkey(username),clip_likes(user_id),clip_comments(count)')
+    .order('created_at', { ascending: false }).limit(20));
+  if (mine !== turn) return;
+  screen('Reels', clips.length ? `<div class="reels">${clips.map(c => {
+    const liked = c.clip_likes.some(l => l.user_id === user.id), name = esc(c.profiles.username);
+    return `<section class="reel"><video data-src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}" loop playsinline preload="none" ${muted ? 'muted' : ''}></video>
+      <div class="cap"><b>@${name} · ${esc(c.game)}</b><br>${esc(c.caption)}</div>
+      <div class="side"><button data-a="like" data-v="${c.id}" data-on="${liked ? 1 : 0}" data-count="${c.clip_likes.length}" aria-label="Like">${liked ? '❤️' : '🤍'} ${c.clip_likes.length}</button>
+      <button data-a="comments" data-v="${c.id}" aria-label="Comments">💬 ${c.clip_comments[0]?.count || 0}</button>
+      <button data-a="sound" aria-label="Sound on or off">${muted ? '🔇' : '🔊'}</button>
+      ${c.author === user.id
+        ? `<button data-a="delclip" data-v="${c.id}" data-path="${esc(c.path)}" aria-label="Delete">🗑️</button>`
+        : `<button data-a="dm" data-v="${c.author}" aria-label="Message">✉️</button><button data-a="player" data-v="${c.author}" data-n="${name}" data-about="Clip ${c.id}: " aria-label="Report or block">🚩</button>`}</div></section>`;
+  }).join('')}</div>` : '<p class="card mut">No highlights yet. Upload the first one.</p>', { action: '<button class="btn" data-a="upload">+ Upload</button>' });
+
+  seeReels(clips[0]?.created_at);
+  // Only the clip on screen is downloaded and played, to save data.
+  watcher?.disconnect();
+  watcher = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+    if (!isIntersecting) return target.pause();
+    if (!target.src) target.src = target.dataset.src;
+    target.muted = muted;
+    target.play().catch(() => {});
+  }), { threshold: 0.6 });
+  document.querySelectorAll('.reel video').forEach(video => {
+    watcher.observe(video);
+    video.onclick = () => video.paused ? video.play().catch(() => {}) : video.pause();
+  });
+}
+
+async function showComments(clip) {
+  const list = await run(db.from('clip_comments').select('id,body,author,profiles(username)').eq('clip_id', clip).order('created_at').limit(100));
+  openDialog(`<b>Comments</b>${list.map(c => `<div class="comment"><span class="grow"><b>@${esc(c.profiles.username)}</b> ${esc(c.body)}</span>${c.author === user.id ? `<button class="link" data-a="delcomment" data-v="${c.id}" data-clip="${clip}">Delete</button>` : ''}</div>`).join('') || '<p class="mut">No comments yet.</p>'}
+    <form data-f="comment" data-clip="${clip}"><input name="body" maxlength="300" placeholder="Add a comment" autocomplete="off" required><button class="btn">Comment</button><button type="button" class="ghost" data-a="close">Close</button></form>`);
+  const button = document.querySelector(`[data-a=comments][data-v="${clip}"]`);
+  if (button) button.textContent = `💬 ${list.length}`;
+}
+
+// Notifications
+const seenKey = () => 'reelsSeen:' + user.id;
+function seeReels(latest) {
+  try { if (latest) localStorage.setItem(seenKey(), latest); } catch {}
+  newReels = 0;
+  $('#nav [data-v=reels] .count')?.remove();
+}
+function paintBadges() {
+  const bell = $('.bell'), reels = $('#nav [data-v=reels]');
+  if (bell) bell.innerHTML = '🔔' + badge(unread);
+  if (reels) reels.innerHTML = '🎬 Reels' + badge(newReels);
+}
+// Updates only the badges, so a playing reel or half-typed text is left alone.
+async function refreshCounts() {
+  const notes = await db.from('notifications').select('id').eq('read', false).limit(10);
+  unread = notes.data?.length || 0;
+  let seen = '1970-01-01';
+  try { seen = localStorage.getItem(seenKey()) || seen; } catch {}
+  const clips = await db.from('clips').select('id').gt('created_at', seen).neq('author', user.id).limit(10);
+  newReels = tab === 'reels' ? 0 : clips.data?.length || 0;
+  paintBadges();
+}
+async function markRead(filter) {
+  const { error } = await filter(db.from('notifications').update({ read: true }).eq('read', false));
+  if (!error) await refreshCounts();
+}
+const TEXT = { message: 'sent you a message', squad: 'added you to a squad', like: 'liked your reel',
+  comment: 'commented on your reel', request: 'invited you to play', accepted: 'accepted your invite' };
+async function showAlerts(mine) {
+  const notes = await run(db.from('notifications').select('id,type,ref,read,actor,created_at,profiles!notifications_actor_fkey(username)')
+    .order('created_at', { ascending: false }).limit(40));
+  const ids = notes.filter(n => n.type === 'request' || n.type === 'accepted').map(n => n.ref);
+  const requests = ids.length ? await run(db.from('play_requests').select('id,game,status').in('id', ids)) : [];
+  if (mine !== turn) return;
+  screen('Notifications', (newReels ? `<div class="card new"><p>New reels to watch</p><button class="btn" data-a="tab" data-v="reels">Watch</button></div>` : '') +
+    (notes.map(n => {
+      const request = requests.find(r => String(r.id) === n.ref), name = esc(n.profiles.username);
+      const go = n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">Open chat</button>`
+        : n.type === 'like' || n.type === 'comment' ? `<button class="btn" data-a="openreel" data-v="${esc(n.ref)}">See reel</button>`
+        : n.type === 'accepted' ? `<button class="btn" data-a="dm" data-v="${n.actor}">Message</button>`
+        : request?.status === 'pending' ? `<button class="btn" data-a="answer" data-v="${n.ref}" data-s="accepted" data-from="${n.actor}">Accept</button><button class="ghost" data-a="answer" data-v="${n.ref}" data-s="declined">Decline</button>`
+        : `<span class="mut">${esc(request?.status || '')}</span>`;
+      return `<article class="card ${n.read ? '' : 'new'}"><p><b>@${name}</b> ${TEXT[n.type]}${request ? ' · ' + esc(request.game) : ''}</p><p class="mut">${new Date(n.created_at).toLocaleString()}</p><div class="row">${go}</div></article>`;
+    }).join('') || '<p class="card mut">Nothing yet.</p>'));
+  await markRead(q => q.lte('id', Math.max(0, ...notes.map(n => n.id))));
+}
+
+const actions = {
+  async invite(v, el) {
+    const { error } = await db.from('play_requests').insert({ receiver: v, game: el.dataset.g });
+    if (error && error.code !== '23505') throw error;
+    alert(error ? 'You already have an invite waiting with this player.' : 'Invite sent.');
+    return false;
+  },
+  async answer(v, el) {
+    await run(db.from('play_requests').update({ status: el.dataset.s }).eq('id', v));
+    if (el.dataset.s === 'accepted') await actions.dm(el.dataset.from);
+  },
+  async openchat(v) {
+    const c = await run(db.from('chats').select('id,name,is_group,chat_members(user_id,profiles(username))').eq('id', v).single());
+    chat = { id: c.id, name: title(c), group: c.is_group, other: other(c) };
+  },
+  async openreel(v) {
+    tab = 'reels';
+    await show();
+    const button = document.querySelector(`[data-a=comments][data-v="${v}"]`);
+    button?.closest('.reel').scrollIntoView();
+    return false;
+  },
+  tab: v => { tab = v; },
+  back: () => { chat = null; },
+  open: (v, el) => { chat = { id: v, name: el.dataset.n, group: el.dataset.g === 'true', other: el.dataset.o }; },
+  async dm(v, el) {
+    const id = await run(db.rpc('create_dm', { other: v }));
+    const p = await run(db.from('profiles').select('username').eq('id', v).single());
+    chat = { id, name: '@' + p.username, group: false, other: v };
+  },
+  async delpost(v) { if (!confirm('Delete this post?')) return false; await run(db.from('posts').delete().eq('id', v)); },
+  async leave() { if (!confirm('Leave this squad?')) return false; await run(db.from('chat_members').delete().match({ chat_id: chat.id, user_id: user.id })); chat = null; },
+  async player(v, el) {
+    const reason = prompt(`Report @${el.dataset.n}? Say what happened, or leave empty to skip.`);
+    if (reason === null) return false;
+    if (reason.trim()) await run(db.from('reports').insert({ reported: v, reason: ((el.dataset.about || '') + reason.trim()).slice(0, 500) }));
+    if (confirm(`Also block @${el.dataset.n}?`)) { await run(db.from('blocks').insert({ blocked: v })); chat = null; }
+  },
+  upload() {
+    openDialog(`<form data-f="clip"><b>Share a highlight</b>
+      <input type="file" name="video" accept="video/mp4,video/webm" required>
+      <select name="game" aria-label="Game">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
+      <input name="caption" maxlength="150" placeholder="Caption">
+      <p class="mut">MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.</p>
+      <button class="btn">Upload</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+    return false;
+  },
+  close() { dialog.close(); return false; },
+  sound(v, el) {
+    muted = !muted;
+    document.querySelectorAll('.reel video').forEach(x => { x.muted = muted; });
+    document.querySelectorAll('[data-a=sound]').forEach(x => { x.textContent = muted ? '🔇' : '🔊'; });
+    return false;
+  },
+  async like(v, el) {
+    const liked = el.dataset.on === '1';
+    el.disabled = true;
+    try {
+      await run(liked ? db.from('clip_likes').delete().match({ clip_id: v, user_id: user.id }) : db.from('clip_likes').insert({ clip_id: v }));
+      const count = Number(el.dataset.count) + (liked ? -1 : 1);
+      el.dataset.on = liked ? '0' : '1'; el.dataset.count = count;
+      el.textContent = `${liked ? '🤍' : '❤️'} ${count}`;
+    } finally { el.disabled = false; }
+    return false;
+  },
+  async comments(v) { await showComments(v); return false; },
+  async delcomment(v, el) { await run(db.from('clip_comments').delete().eq('id', v)); await showComments(el.dataset.clip); return false; },
+  async delclip(v, el) {
+    if (!confirm('Delete this clip?')) return false;
+    await run(db.from('clips').delete().eq('id', v));
+    await run(db.storage.from('clips').remove([el.dataset.path]));
+  },
+  async unblock(v) { await run(db.from('blocks').delete().eq('blocked', v)); },
+  async signout() { await db.auth.signOut(); return false; }
+};
+
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  try { if (await actions[el.dataset.a](el.dataset.v, el) !== false) await show(); } catch (err) { oops(err); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'game') { game = e.target.value; if (game !== 'All') postGame = game; show().catch(oops); }
+  if (e.target.id === 'postgame') postGame = e.target.value;
+});
+document.addEventListener('input', e => {
+  if (e.target.name === 'username') e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, f = Object.fromEntries(new FormData(form)), button = e.submitter;
+  if (button) button.disabled = true;
+  try {
+    if (form.dataset.f === 'auth') {
+      const cred = { email: f.email, password: f.password };
+      if (button.value === 'up') {
+        const data = await run(db.auth.signUp(cred));
+        if (!data.session) alert('Check your email to confirm your account, then sign in.');
+      } else await run(db.auth.signInWithPassword(cred));
+      return;
+    }
+    if (form.dataset.f === 'profile') {
+      const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
+      me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
+    }
+    if (form.dataset.f === 'post') {
+      await run(db.from('posts').insert({ game: postGame, body: f.body.trim() }));
+      if (game !== postGame) game = 'All';
+      form.reset();
+    }
+    if (form.dataset.f === 'squad') {
+      const usernames = f.players.toLowerCase().split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean);
+      const id = await run(db.rpc('create_squad', { squad_name: f.name, usernames }));
+      chat = { id, name: f.name, group: true, other: '' };
+    }
+    if (form.dataset.f === 'comment') {
+      await run(db.from('clip_comments').insert({ clip_id: form.dataset.clip, body: f.body.trim() }));
+      await showComments(form.dataset.clip);
+      return;
+    }
+    if (form.dataset.f === 'clip') {
+      const file = f.video;
+      if (!['video/mp4', 'video/webm'].includes(file.type)) throw new Error('Choose an MP4 or WebM video.');
+      if (file.size > 20 * 1024 * 1024) throw new Error('That video is over 20 MB. Trim it or lower the quality.');
+      if (button) button.textContent = 'Uploading…';
+      const path = `${user.id}/${Date.now()}.${file.type === 'video/webm' ? 'webm' : 'mp4'}`;
+      await run(db.storage.from('clips').upload(path, file, { contentType: file.type, cacheControl: '31536000' }));
+      try { await run(db.from('clips').insert({ game: f.game, caption: f.caption.trim(), path })); }
+      catch (err) { await db.storage.from('clips').remove([path]); throw err; }
+      dialog.close();
+    }
+    if (form.dataset.f === 'msg') {
+      await run(db.from('messages').insert({ chat_id: chat.id, body: f.body.trim() }));
+      $('#text').value = '';
+    }
+    await show();
+  } catch (err) {
+    oops(err.code === '23505' ? { message: 'That username is taken.' } : err);
+  } finally {
+    if (button) { button.disabled = false; if (button.textContent === 'Uploading…') button.textContent = 'Upload'; }
+  }
+});
+
+async function signedIn(session) {
+  const next = session?.user || null;
+  if (next?.id === user?.id && next) return;
+  user = next; me = null; chat = null; tab = 'find';
+  if (channel) { db.removeChannel(channel); channel = null; }
+  if (user) {
+    me = await run(db.from('profiles').select().eq('id', user.id).maybeSingle());
+    const refresh = () => { if (chat || (tab === 'chats' && !document.activeElement.matches('input'))) show().catch(oops); };
+    const newPost = () => { if (!chat && tab === 'find') show().catch(oops); };
+    channel = db.channel('live')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, () => {
+        if (chat) markRead(q => q.eq('ref', chat.id));
+        else if (tab === 'alerts') show().catch(oops);
+        else refreshCounts();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, refresh)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${user.id}` }, refresh)
+      .subscribe();
+    await refreshCounts();
+  }
+  await show();
+}
+
+if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
+  screen('GamersSpot', `<p class="card">${window.supabase ? 'Add your Supabase URL and publishable key to config.js.' : 'Could not load. Check your internet connection and reload.'}</p>`, { nav: false });
+} else {
+  db = window.supabase.createClient(CONFIG.url, CONFIG.key);
+  authScreen();
+  // setTimeout avoids calling Supabase from inside its own auth callback.
+  db.auth.onAuthStateChange((_event, session) => setTimeout(() => signedIn(session).catch(oops)));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user && me) refreshCounts(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
