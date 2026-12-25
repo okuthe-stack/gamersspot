@@ -3,6 +3,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db, user, me, tab = 'find', game = 'All', postGame = GAMES[0], chat = null, channel, turn = 0;
 
+let recovering = location.hash.includes('type=recovery');
 let unread = 0, newReels = 0;
 const badge = n => n ? `<span class="count">${n > 9 ? '9+' : n}</span>` : '';
 
@@ -20,7 +21,7 @@ function authScreen() {
   screen('GamersSpot', `<form class="card" data-f="auth"><p>Find players, form squads and chat.</p>
     <input name="email" type="email" placeholder="Email" autocomplete="email" required>
     <input name="password" type="password" placeholder="Password (8 characters or more)" minlength="8" autocomplete="current-password" required>
-    <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button></form>`, { nav: false });
+    <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button><button type="button" class="link" data-a="forgot">Forgot password?</button></form>`, { nav: false });
 }
 function profileFields(p = {}) {
   return `<input name="username" placeholder="Username (a-z, 0-9, _)" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
@@ -33,6 +34,12 @@ function profileFields(p = {}) {
 async function show() {
   const mine = ++turn;
   if (!user) return authScreen();
+  if (recovering) {
+    if (!$('[data-f=newpass]')) screen('New password', `<form class="card" data-f="newpass"><p>Choose a new password.</p>
+      <input name="password" type="password" placeholder="New password (8 characters or more)" minlength="8" autocomplete="new-password" required>
+      <button class="btn">Save password</button></form>`, { nav: false });
+    return;
+  }
   if (!me) return screen('Create your profile', `<form class="card" data-f="profile">${profileFields()}<button class="btn">Start</button></form>`, { nav: false });
   if (chat) return showChat(mine);
   if (tab === 'find') {
@@ -194,6 +201,13 @@ async function showAlerts(mine) {
 }
 
 const actions = {
+  async forgot() {
+    const email = $('[name=email]').value.trim();
+    if (!email) { alert('Type your email in the box first, then tap Forgot password.'); return false; }
+    await run(db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+    alert('If that email has an account, a reset link is on its way. Check your spam folder too.');
+    return false;
+  },
   async invite(v, el) {
     const { error } = await db.from('play_requests').insert({ receiver: v, game: el.dataset.g });
     if (error && error.code !== '23505') throw error;
@@ -292,6 +306,12 @@ document.addEventListener('submit', async e => {
       } else await run(db.auth.signInWithPassword(cred));
       return;
     }
+    if (form.dataset.f === 'newpass') {
+      await run(db.auth.updateUser({ password: f.password }));
+      recovering = false;
+      history.replaceState(null, '', location.pathname);
+      alert('Password changed.');
+    }
     if (form.dataset.f === 'profile') {
       const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
@@ -362,9 +382,13 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
   screen('GamersSpot', `<p class="card">${window.supabase ? 'Add your Supabase URL and publishable key to config.js.' : 'Could not load. Check your internet connection and reload.'}</p>`, { nav: false });
 } else {
   db = window.supabase.createClient(CONFIG.url, CONFIG.key);
+  if (location.hash.includes('error_code=')) alert('That email link has expired or was already used. Ask for a new one.');
   authScreen();
   // setTimeout avoids calling Supabase from inside its own auth callback.
-  db.auth.onAuthStateChange((_event, session) => setTimeout(() => signedIn(session).catch(oops)));
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') recovering = true;
+    setTimeout(() => signedIn(session).then(() => { if (recovering) return show(); }).catch(oops));
+  });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user && me) refreshCounts(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
