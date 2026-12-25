@@ -42,3 +42,11 @@ dialog form{display:flex;flex-direction:column;gap:10px}
 nav{gap:2px;padding-inline:4px}
 nav button{white-space:nowrap;font-size:13px}
 nav .count{margin-left:2px;padding:0 4px}
+
+/* Stories */
+.stories{display:flex;gap:12px;overflow-x:auto;padding:12px 10px 0}
+.story{flex:none;width:66px;background:none;border:0;font-size:12px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story span{display:grid;place-items:center;width:60px;height:60px;margin:0 auto 4px;border-radius:50%;border:3px solid var(--acc);background:var(--card);font-size:22px;font-weight:700}
+.story.add span{border-style:dashed}
+.storyimg{display:block;max-width:100%;max-height:45dvh;margin:10px auto;border-radius:10px}
+.storytext{margin:14px 0;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}

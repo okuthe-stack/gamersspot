@@ -47,13 +47,14 @@ async function show() {
     let query = db.from('posts').select('id,game,body,author,created_at,profiles(username,efootball_id,pubg_id)');
     if (game !== 'All') query = query.eq('game', game);
     const posts = await run(query.order('created_at', { ascending: false }).limit(50));
+    await loadStories();
     if (mine !== turn) return;
     // A live update redraws the screen, so keep what is being typed and where the reader is.
     const box = $('textarea[name=body]');
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? 'All games' : g}</option>`).join('');
-    screen('Find players', `<div class="card"><select id="game" aria-label="Show posts for">${options(['All', ...GAMES], game)}</select></div>
+    screen('Find players', storyRow() + `<div class="card"><select id="game" aria-label="Show posts for">${options(['All', ...GAMES], game)}</select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="Game for your post">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="Looking for a teammate or rival?" required></textarea><button class="btn">Post</button></form>` +
       (posts.map(p => `<article class="card"><b>@${esc(p.profiles.username)} · ${esc(p.game)}</b><p class="wrap">${esc(p.body)}</p>
         <p class="mut">${new Date(p.created_at).toLocaleString()} · Game ID: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || 'not added')}</p>
@@ -196,6 +197,52 @@ async function showCup(mine) {
     `<div class="card"><b>Players</b>${entries.map(e => `<div class="row"><span class="grow">@${esc(e.profiles.username)}<br><span class="mut">ID: ${esc(gameId(e.profiles, c.game) || 'not added')}</span></span>${e.user_id !== user.id ? `<button class="ghost" data-a="dm" data-v="${e.user_id}">Message</button>` : ''}</div>`).join('') || '<p class="mut">No one has registered yet.</p>'}</div>`);
 }
 
+// Stories
+let stories = null;
+async function loadStories() {
+  // If stories.sql has not been run yet, Find still works and the row is hidden.
+  const { data, error } = await db.from('stories').select('id,author,body,path,created_at,profiles(username)').order('created_at').limit(200);
+  if (error) { stories = null; return; }
+  const expired = s => Date.now() - new Date(s.created_at) > 86400000;
+  stories = data.filter(s => !expired(s));
+  // Remove my own expired stories and their photos so they do not fill storage.
+  const old = data.filter(s => s.author === user.id && expired(s));
+  if (!old.length) return;
+  const paths = old.map(s => s.path).filter(Boolean);
+  if (paths.length) await db.storage.from('stories').remove(paths);
+  await db.from('stories').delete().in('id', old.map(s => s.id));
+}
+function storyRow() {
+  if (!stories) return '';
+  const authors = [...new Set(stories.map(s => s.author))].sort((a, b) => (b === user.id) - (a === user.id));
+  return `<div class="stories"><button class="story add" data-a="newstory"><span>+</span>Add story</button>${authors.map(id => {
+    const name = stories.find(s => s.author === id).profiles.username;
+    return `<button class="story" data-a="story" data-v="${id}"><span>${esc(name[0].toUpperCase())}</span>${id === user.id ? 'Your story' : esc(name)}</button>`;
+  }).join('')}</div>`;
+}
+function showStory(author, index) {
+  const list = stories.filter(s => s.author === author), s = list[index];
+  if (!s) return dialog.close();
+  const hours = Math.floor((Date.now() - new Date(s.created_at)) / 3600000), name = esc(s.profiles.username);
+  openDialog(`<b>@${name}</b> <span class="mut">${hours ? hours + ' h ago' : 'just now'} · ${index + 1} of ${list.length}</span>
+    ${s.path ? `<img class="storyimg" src="${esc(db.storage.from('stories').getPublicUrl(s.path).data.publicUrl)}" alt="Story photo">` : ''}
+    <p class="storytext">${esc(s.body)}</p>
+    <div class="row">${index + 1 < list.length ? `<button class="btn" data-a="story" data-v="${author}" data-i="${index + 1}">Next</button>` : ''}
+    ${author === user.id ? `<button class="ghost" data-a="delstory" data-v="${s.id}">Delete</button>`
+      : `<button class="ghost" data-a="storyreport" data-v="${author}" data-n="${name}" data-about="Story ${s.id}: ">Report or block</button>`}
+    <button class="ghost" data-a="close">Close</button></div>
+    ${author === user.id ? '' : `<form data-f="storyreply" data-to="${author}" data-about="${esc(s.body.slice(0, 80) || 'photo')}" style="margin-top:10px"><input name="body" maxlength="800" placeholder="Reply in chat" autocomplete="off" required><button class="btn">Send reply</button></form>`}`);
+}
+// Photos are shrunk before upload to save storage and data.
+async function shrink(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 1080 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error('Could not read that photo')), 'image/jpeg', 0.8));
+}
+
 // Notifications
 const seenKey = () => 'reelsSeen:' + user.id;
 function seeReels(latest) {
@@ -245,6 +292,23 @@ async function showAlerts(mine) {
 }
 
 const actions = {
+  newstory() {
+    openDialog(`<form data-f="story"><b>Add to your story</b>
+      <textarea name="body" maxlength="200" placeholder="What's your status?"></textarea>
+      <label class="mut">Photo (optional)<input type="file" name="photo" accept="image/*"></label>
+      <p class="mut">Disappears from the app after 24 hours.</p>
+      <button class="btn">Post</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+    return false;
+  },
+  story(v, el) { showStory(v, Number(el.dataset.i || 0)); return false; },
+  async storyreport(v, el) { dialog.close(); return actions.player(v, el); },
+  async delstory(v) {
+    if (!confirm('Delete this story?')) return false;
+    const item = stories.find(s => String(s.id) === v);
+    if (item.path) await run(db.storage.from('stories').remove([item.path]));
+    await run(db.from('stories').delete().eq('id', v));
+    dialog.close();
+  },
   opencup(v) { tab = 'events'; cup = v; },
   host() {
     openDialog(`<form data-f="cup"><b>Host a tournament</b>
@@ -412,6 +476,24 @@ document.addEventListener('submit', async e => {
       dialog.close();
       cup = row.id;
     }
+    if (form.dataset.f === 'story') {
+      const body = f.body.trim(), file = f.photo;
+      if (!body && !file.size) throw new Error('Write something or choose a photo.');
+      let path = null;
+      if (file.size) {
+        path = `${user.id}/${Date.now()}.jpg`;
+        await run(db.storage.from('stories').upload(path, await shrink(file), { contentType: 'image/jpeg' }));
+      }
+      const { error } = await db.from('stories').insert({ body, path });
+      if (error) { if (path) await db.storage.from('stories').remove([path]); throw error; }
+      dialog.close();
+    }
+    if (form.dataset.f === 'storyreply') {
+      const id = await run(db.rpc('create_dm', { other: form.dataset.to }));
+      await run(db.from('messages').insert({ chat_id: id, body: `Replying to your story "${form.dataset.about}": ${f.body.trim()}` }));
+      dialog.close();
+      alert('Reply sent. You will find it in Chats.');
+    }
     if (form.dataset.f === 'msg') {
       await run(db.from('messages').insert({ chat_id: chat.id, body: f.body.trim() }));
       $('#text').value = '';
@@ -443,6 +525,7 @@ async function signedIn(session) {
         else refreshCounts();
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, refresh)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe();
