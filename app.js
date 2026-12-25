@@ -22,7 +22,7 @@ function authScreen() {
     <input name="email" type="email" placeholder="Email" autocomplete="email" required>
     <input name="password" type="password" placeholder="Password (8 characters or more)" minlength="8" autocomplete="current-password" required>
     <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button><button type="button" class="link" data-a="forgot">Forgot password?</button>
-    <label class="mut"><input type="checkbox" name="agree" style="width:auto"> I am 18 or older and I accept the <a href="privacy.html">privacy policy and rules</a> (needed to create an account).</label></form>`, { nav: false });
+    <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> I am 18 or older and I accept the <a href="privacy.html">privacy policy and rules</a>.</label></form>`, { nav: false });
 }
 function profileFields(p = {}) {
   return `<input name="username" placeholder="Username (a-z, 0-9, _)" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
@@ -360,9 +360,9 @@ document.addEventListener('submit', async e => {
   if (button) button.disabled = true;
   try {
     if (form.dataset.f === 'auth') {
+      if (!f.agree) throw new Error('Tick the box to confirm your age and accept the rules.');
       const cred = { email: f.email, password: f.password };
       if (button.value === 'up') {
-        if (!f.agree) throw new Error('Tick the box to confirm your age and accept the rules.');
         const data = await run(db.auth.signUp(cred));
         if (!data.session) alert('Check your email to confirm your account, then sign in.');
       } else await run(db.auth.signInWithPassword(cred));
