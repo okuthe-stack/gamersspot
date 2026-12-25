@@ -95,14 +95,22 @@ const others = c => c.chat_members.filter(m => m.user_id !== user.id);
 const title = c => c.is_group ? c.name : '@' + (others(c)[0]?.profiles.username || 'player');
 const other = c => c.is_group ? '' : others(c)[0]?.user_id || '';
 
+// The file name is the upload time, so the photo is hidden once the story is 24 hours old.
+function storyPhoto(path) {
+  if (!path) return '';
+  const uploaded = Number(path.split('/')[1]?.split('.')[0]);
+  if (Date.now() - uploaded > 86400000) return '<span class="mut">📷 Story photo expired<br></span>';
+  return `<img class="quoted" src="${esc(db.storage.from('stories').getPublicUrl(path).data.publicUrl)}" alt="Story being replied to" onerror="this.replaceWith('📷 Story photo no longer available ')">`;
+}
+
 async function showChat(mine) {
-  const msgs = await run(db.from('messages').select('id,body,sender,profiles(username)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
+  const msgs = await run(db.from('messages').select('*,profiles(username)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
   if (mine !== turn || !chat) return;
   await markRead(q => q.eq('ref', chat.id));
   if (mine !== turn || !chat) return;
   const draft = $('#text')?.value || '';
   screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${esc(m.body)}</div>`).join('')}</div>`, {
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${esc(m.body)}</div>`).join('')}</div>`, {
     nav: false,
     action: chat.group ? '<button class="ghost" data-a="leave">Leave</button>'
       : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">Report or block</button>`,
@@ -231,7 +239,7 @@ function showStory(author, index) {
     ${author === user.id ? `<button class="ghost" data-a="delstory" data-v="${s.id}">Delete</button>`
       : `<button class="ghost" data-a="storyreport" data-v="${author}" data-n="${name}" data-about="Story ${s.id}: ">Report or block</button>`}
     <button class="ghost" data-a="close">Close</button></div>
-    ${author === user.id ? '' : `<form data-f="storyreply" data-to="${author}" data-about="${esc(s.body.slice(0, 80) || 'photo')}" style="margin-top:10px"><input name="body" maxlength="800" placeholder="Reply in chat" autocomplete="off" required><button class="btn">Send reply</button></form>`}`);
+    ${author === user.id ? '' : `<form data-f="storyreply" data-to="${author}" data-about="${esc(s.body.slice(0, 80))}" data-path="${esc(s.path || '')}" style="margin-top:10px"><input name="body" maxlength="800" placeholder="Reply in chat" autocomplete="off" required><button class="btn">Send reply</button></form>`}`);
 }
 // Photos are shrunk before upload to save storage and data.
 async function shrink(file) {
@@ -490,7 +498,10 @@ document.addEventListener('submit', async e => {
     }
     if (form.dataset.f === 'storyreply') {
       const id = await run(db.rpc('create_dm', { other: form.dataset.to }));
-      await run(db.from('messages').insert({ chat_id: id, body: `Replying to your story "${form.dataset.about}": ${f.body.trim()}` }));
+      const { about, path } = form.dataset;
+      const message = { chat_id: id, body: `↩ Story reply${about ? ` to "${about}"` : ''}: ${f.body.trim()}` };
+      if (path) message.story_path = path;
+      await run(db.from('messages').insert(message));
       dialog.close();
       alert('Reply sent. You will find it in Chats.');
     }
