@@ -220,27 +220,95 @@ async function loadStories() {
   if (paths.length) await db.storage.from('stories').remove(paths);
   await db.from('stories').delete().in('id', old.map(s => s.id));
 }
+const photoUrl = path => db.storage.from('stories').getPublicUrl(path).data.publicUrl;
+const seenStoryKey = () => 'storiesSeen:' + user.id;
+function seenStories() { try { return JSON.parse(localStorage.getItem(seenStoryKey())) || []; } catch { return []; } }
+function markSeen(id) {
+  const seen = seenStories();
+  if (seen.includes(id)) return;
+  try { localStorage.setItem(seenStoryKey(), JSON.stringify([...seen, id].slice(-300))); } catch {}
+}
+// My own circle first, then players with something new, then those already watched.
+function storyAuthors() {
+  const seen = seenStories();
+  const rank = id => id === user.id ? 0 : stories.some(s => s.author === id && !seen.includes(s.id)) ? 1 : 2;
+  return [...new Set(stories.map(s => s.author))].sort((a, b) => rank(a) - rank(b));
+}
 function storyRow() {
   if (!stories) return '';
-  const authors = [...new Set(stories.map(s => s.author))].sort((a, b) => (b === user.id) - (a === user.id));
-  return `<div class="stories"><button class="story add" data-a="newstory"><span>+</span>Add story</button>${authors.map(id => {
-    const name = stories.find(s => s.author === id).profiles.username;
-    return `<button class="story" data-a="story" data-v="${id}"><span>${esc(name[0].toUpperCase())}</span>${id === user.id ? 'Your story' : esc(name)}</button>`;
+  const seen = seenStories();
+  return `<div class="stories"><button class="story add" data-a="newstory"><span>+</span>Add story</button>${storyAuthors().map(id => {
+    const mine = stories.filter(s => s.author === id), name = mine[0].profiles.username;
+    const photo = [...mine].reverse().find(s => s.path);
+    return `<button class="story ${mine.every(s => seen.includes(s.id)) ? 'seen' : ''}" data-a="story" data-v="${id}"><span>${photo ? `<img src="${esc(photoUrl(photo.path))}" alt="">` : esc(name[0].toUpperCase())}</span>${id === user.id ? 'Your story' : esc(name)}</button>`;
   }).join('')}</div>`;
 }
-function showStory(author, index) {
-  const list = stories.filter(s => s.author === author), s = list[index];
-  if (!s) return dialog.close();
-  const hours = Math.floor((Date.now() - new Date(s.created_at)) / 3600000), name = esc(s.profiles.username);
-  openDialog(`<b>@${name}</b> <span class="mut">${hours ? hours + ' h ago' : 'just now'} · ${index + 1} of ${list.length}</span>
-    ${s.path ? `<img class="storyimg" src="${esc(db.storage.from('stories').getPublicUrl(s.path).data.publicUrl)}" alt="Story photo">` : ''}
-    <p class="storytext">${esc(s.body)}</p>
-    <div class="row">${index + 1 < list.length ? `<button class="btn" data-a="story" data-v="${author}" data-i="${index + 1}">Next</button>` : ''}
-    ${author === user.id ? `<button class="ghost" data-a="delstory" data-v="${s.id}">Delete</button>`
-      : `<button class="ghost" data-a="storyreport" data-v="${author}" data-n="${name}" data-about="Story ${s.id}: ">Report or block</button>`}
-    <button class="ghost" data-a="close">Close</button></div>
-    ${author === user.id ? '' : `<form data-f="storyreply" data-to="${author}" data-about="${esc(s.body.slice(0, 80))}" data-path="${esc(s.path || '')}" style="margin-top:10px"><input name="body" maxlength="800" placeholder="Reply in chat" autocomplete="off" required><button class="btn">Send reply</button></form>`}`);
+
+// Full-screen story player
+const viewer = document.body.appendChild(document.createElement('dialog'));
+viewer.id = 'viewer';
+let queue = [], position = 0, holdStart = 0, fading;
+function openStories(author) {
+  const authors = storyAuthors();
+  // A copy, so a live update cannot shift stories while they are playing.
+  queue = authors.slice(authors.indexOf(author)).flatMap(a => stories.filter(s => s.author === a));
+  if (!queue.length) return;
+  position = 0;
+  viewer.showModal();
+  playStory();
 }
+function playStory() {
+  clearTimeout(fading); fading = null;
+  const s = queue[position], mine = s.author === user.id, name = esc(s.profiles.username);
+  const set = queue.filter(x => x.author === s.author), index = set.indexOf(s);
+  const hours = Math.floor((Date.now() - new Date(s.created_at)) / 3600000);
+  markSeen(s.id);
+  viewer.className = s.path ? 'paused' : '';
+  viewer.innerHTML = `<div class="bars">${set.map((x, k) => `<i class="${k < index ? 'done' : k === index ? 'now' : ''}"><b></b></i>`).join('')}</div>
+    <div class="who"><span class="grow"><b>@${name}</b> <small>${hours ? hours + ' h ago' : 'just now'}</small></span>
+    ${mine ? `<button data-a="delstory" data-v="${s.id}">Delete</button>` : `<button data-a="storyreport" data-v="${s.author}" data-n="${name}" data-about="Story ${s.id}: ">Report or block</button>`}
+    <button data-a="closestory" aria-label="Close">✕</button></div>
+    <div class="slide">${s.path ? `<img src="${esc(photoUrl(s.path))}" alt="Story photo" draggable="false">` : ''}<p class="${s.path ? 'caption' : 'big'}">${esc(s.body)}</p></div>
+    ${mine ? '' : `<form data-f="storyreply" data-to="${s.author}" data-about="${esc(s.body.slice(0, 80))}" data-path="${esc(s.path || '')}"><input name="body" maxlength="800" placeholder="Reply in chat" autocomplete="off" required><button class="btn">Send</button></form>`}`;
+  // The timer starts only once the photo is on screen.
+  const image = viewer.querySelector('.slide img');
+  if (image) image.onload = image.onerror = () => resumeStory();
+  viewer.querySelector('.bars .now b').onanimationend = () => stepStory(1);
+}
+function stepStory(by) {
+  if (fading) return;
+  const next = Math.max(0, position + by);
+  if (next >= queue.length) return viewer.close();
+  viewer.querySelector('.slide').classList.add('out');
+  fading = setTimeout(() => { position = next; playStory(); }, 250);
+}
+const pauseStory = () => viewer.classList.add('paused');
+function resumeStory() {
+  if (!viewer.querySelector('input')?.value) viewer.classList.remove('paused');
+}
+// Tap the left side to go back, the right side to go on. Press and hold to pause.
+viewer.addEventListener('pointerdown', e => { if (e.target.closest('.slide')) { holdStart = Date.now(); pauseStory(); } });
+viewer.addEventListener('pointerup', e => {
+  if (!holdStart) return;
+  const quick = Date.now() - holdStart < 300;
+  holdStart = 0;
+  resumeStory();
+  if (quick && e.target.closest('.slide')) stepStory(e.clientX - viewer.getBoundingClientRect().left < viewer.clientWidth / 3 ? -1 : 1);
+});
+viewer.addEventListener('pointercancel', () => { holdStart = 0; resumeStory(); });
+viewer.addEventListener('contextmenu', e => e.preventDefault());
+viewer.addEventListener('focusin', e => { if (e.target.matches('input')) pauseStory(); });
+viewer.addEventListener('focusout', e => { if (e.target.matches('input')) resumeStory(); });
+viewer.addEventListener('keydown', e => {
+  if (e.target.matches('input')) return;
+  if (e.key === 'ArrowRight') stepStory(1);
+  if (e.key === 'ArrowLeft') stepStory(-1);
+});
+viewer.addEventListener('close', () => {
+  clearTimeout(fading); fading = null; viewer.innerHTML = '';
+  if (tab === 'find' && !chat) show().catch(oops);
+});
+
 // Photos are shrunk before upload to save storage and data.
 async function shrink(file) {
   const image = await createImageBitmap(file);
@@ -308,14 +376,17 @@ const actions = {
       <button class="btn">Post</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
     return false;
   },
-  story(v, el) { showStory(v, Number(el.dataset.i || 0)); return false; },
-  async storyreport(v, el) { dialog.close(); return actions.player(v, el); },
+  story(v) { openStories(v); return false; },
+  closestory() { viewer.close(); return false; },
+  async storyreport(v, el) { viewer.close(); return actions.player(v, el); },
   async delstory(v) {
-    if (!confirm('Delete this story?')) return false;
+    pauseStory();
+    if (!confirm('Delete this story?')) { resumeStory(); return false; }
     const item = stories.find(s => String(s.id) === v);
     if (item.path) await run(db.storage.from('stories').remove([item.path]));
     await run(db.from('stories').delete().eq('id', v));
-    dialog.close();
+    stories = stories.filter(s => s !== item);
+    viewer.close();
   },
   opencup(v) { tab = 'events'; cup = v; },
   host() {
@@ -502,7 +573,7 @@ document.addEventListener('submit', async e => {
       const message = { chat_id: id, body: `↩ Story reply${about ? ` to "${about}"` : ''}: ${f.body.trim()}` };
       if (path) message.story_path = path;
       await run(db.from('messages').insert(message));
-      dialog.close();
+      viewer.close();
       alert('Reply sent. You will find it in Chats.');
     }
     if (form.dataset.f === 'msg') {
