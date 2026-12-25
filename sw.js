@@ -17,7 +17,8 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification('GamersSpot', {
     body: note.body || 'You have a new notification', icon: 'icon-192.png',
     tag: `${note.type}:${note.ref}`, renotify: true, data: { type: note.type, ref: note.ref }
-  }));
+  }).then(() => clients.matchAll({ type: 'window' }))
+    .then(open => open.forEach(w => w.postMessage({ shown: true }))));
 });
 
 self.addEventListener('notificationclick', e => {

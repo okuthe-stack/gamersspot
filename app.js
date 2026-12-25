@@ -384,15 +384,24 @@ function paintBadges() {
 }
 // Updates only the badges, so a playing reel or half-typed text is left alone.
 async function refreshCounts() {
-  const notes = await db.from('notifications').select('id').eq('read', false).limit(10);
+  const notes = await db.from('notifications').select('id,type,ref').eq('read', false).limit(100);
   unread = notes.data?.length || 0;
   let seen = '1970-01-01';
   try { seen = localStorage.getItem(seenKey()) || seen; } catch {}
   const clips = await db.from('clips').select('id').gt('created_at', seen).neq('author', user.id).limit(10);
   newReels = tab === 'reels' ? 0 : clips.data?.length || 0;
   paintBadges();
+  if (!notes.error) clearAlerts(notes.data).catch(() => {});
+}
+// Removes alerts from the phone's notification bar once what they are about has been seen.
+async function clearAlerts(unseen) {
+  const worker = await navigator.serviceWorker?.getRegistration();
+  const keep = new Set(unseen.map(n => `${n.type}:${n.ref}`));
+  for (const shown of await worker?.getNotifications() || []) if (!keep.has(shown.tag)) shown.close();
 }
 async function markRead(filter) {
+  // Nothing counts as seen while the app is in the background.
+  if (document.hidden) return;
   const { error } = await filter(db.from('notifications').update({ read: true }).eq('read', false));
   if (!error) await refreshCounts();
 }
@@ -710,8 +719,15 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
     setTimeout(() => signedIn(session).then(() => { if (recovering) return show(); }).catch(oops));
   });
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && user && me) refreshCounts(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !user || !me) return;
+  if (chat) markRead(q => q.eq('ref', chat.id)); else refreshCounts();
+});
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js');
-  navigator.serviceWorker.addEventListener('message', e => openNote(e.data).catch(oops));
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data.shown) return openNote(e.data).catch(oops);
+    // An alert arrived while the app is running. Clear it if that chat is already on screen.
+    if (user && me) chat ? markRead(q => q.eq('ref', chat.id)) : refreshCounts();
+  });
 }
