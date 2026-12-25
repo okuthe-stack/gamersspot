@@ -17,10 +17,15 @@ const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
   $('#nav').innerHTML = nav ? [['find','🎮 Find'],['reels','🎬 Reels'],['events','🏆 Events'],['chats','💬 Chats'],['me','👤 Me']].map(([k,l]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}">${l}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
 };
 
+// Password box with a button that shows or hides what is typed.
+const EYE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>';
+const passwordField = (placeholder, autocomplete) => `<div class="pass"><input name="password" type="password" placeholder="${placeholder}" minlength="8" autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required>
+  <button type="button" data-a="eye" aria-label="Show password" aria-pressed="false">${EYE}</button></div>`;
+
 function authScreen() {
   screen('GamersSpot', `<form class="card" data-f="auth"><p>Find players, form squads and chat.</p>
     <input name="email" type="email" placeholder="Email" autocomplete="email" required>
-    <input name="password" type="password" placeholder="Password (8 characters or more)" minlength="8" autocomplete="current-password" required>
+    ${passwordField('Password (8 characters or more)', 'current-password')}
     <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button><button type="button" class="link" data-a="forgot">Forgot password?</button>
     <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> I am 18 or older and I accept the <a href="privacy.html">privacy policy and rules</a>.</label></form>`, { nav: false });
 }
@@ -37,7 +42,7 @@ async function show() {
   if (!user) return authScreen();
   if (recovering) {
     if (!$('[data-f=newpass]')) screen('New password', `<form class="card" data-f="newpass"><p>Choose a new password.</p>
-      <input name="password" type="password" placeholder="New password (8 characters or more)" minlength="8" autocomplete="new-password" required>
+      ${passwordField('New password (8 characters or more)', 'new-password')}
       <button class="btn">Save password</button></form>`, { nav: false });
     return;
   }
@@ -368,6 +373,13 @@ async function showAlerts(mine) {
 }
 
 const actions = {
+  eye(v, el) {
+    const input = el.parentElement.querySelector('input'), show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    el.setAttribute('aria-pressed', show);
+    el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    return false;
+  },
   newstory() {
     openDialog(`<form data-f="story"><b>Add to your story</b>
       <textarea name="body" maxlength="200" placeholder="What's your status?"></textarea>
