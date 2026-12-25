@@ -21,7 +21,8 @@ function authScreen() {
   screen('GamersSpot', `<form class="card" data-f="auth"><p>Find players, form squads and chat.</p>
     <input name="email" type="email" placeholder="Email" autocomplete="email" required>
     <input name="password" type="password" placeholder="Password (8 characters or more)" minlength="8" autocomplete="current-password" required>
-    <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button><button type="button" class="link" data-a="forgot">Forgot password?</button></form>`, { nav: false });
+    <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button><button type="button" class="link" data-a="forgot">Forgot password?</button>
+    <label class="mut"><input type="checkbox" name="agree" style="width:auto"> I am 18 or older and I accept the <a href="privacy.html">privacy policy and rules</a> (needed to create an account).</label></form>`, { nav: false });
 }
 function profileFields(p = {}) {
   return `<input name="username" placeholder="Username (a-z, 0-9, _)" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
@@ -84,7 +85,7 @@ async function show() {
     if (mine !== turn) return;
     screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
-      '<div class="card"><button class="ghost" data-a="signout">Sign out</button></div>');
+      '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button></div>');
   }
 }
 const others = c => c.chat_members.filter(m => m.user_id !== user.id);
@@ -301,6 +302,7 @@ document.addEventListener('submit', async e => {
     if (form.dataset.f === 'auth') {
       const cred = { email: f.email, password: f.password };
       if (button.value === 'up') {
+        if (!f.agree) throw new Error('Tick the box to confirm your age and accept the rules.');
         const data = await run(db.auth.signUp(cred));
         if (!data.session) alert('Check your email to confirm your account, then sign in.');
       } else await run(db.auth.signInWithPassword(cred));
