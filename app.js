@@ -376,7 +376,9 @@ document.addEventListener('submit', async e => {
     }
     if (form.dataset.f === 'profile') {
       const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
+      const isNew = !me;
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
+      if (!isNew) alert('Profile saved ✓');
     }
     if (form.dataset.f === 'post') {
       await run(db.from('posts').insert({ game: postGame, body: f.body.trim() }));
