@@ -26,10 +26,13 @@ async function upload(bucket, path, body, options, full) {
 const oops = e => alert(errorText(e.message || 'Something went wrong. Check your connection.'));
 // Shows the other language's name, so it can be found by someone who cannot read this one.
 const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${lang === 'sw' ? 'English' : 'Kiswahili'}</button>`;
+let shownBar = '';
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
   $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
-  $('#bar').innerHTML = bar;
+  // Left alone when unchanged, so a new message does not interrupt typing or recording.
+  if (bar !== shownBar) $('#bar').innerHTML = shownBar = bar;
+  if (note && !note.preview && note.chat !== chat?.id) dropNote();
   $('#nav').innerHTML = nav ? [['find','🎮','Find'],['reels','🎬','Reels'],['events','🏆','Events'],['chats','💬','Chats'],['me','👤','Me']].map(([k,l,n]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}"><i>${l}</i>${t(n)}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
   paintOnline();
 };
@@ -155,49 +158,149 @@ function voiceNote(path) {
   return `<audio controls preload="metadata" data-path="${esc(path)}" src="${esc(link.url)}"></audio>`;
 }
 
-// Voice notes are recorded in a box of their own, so a new message cannot interrupt the recording.
+// Voice notes: hold the mic and release to send, slide left to cancel, or slide up to lock and let go.
 const NOTE_SECONDS = 60;
 let note = null;
 // MP4 is tried first because every phone can play it.
 const NOTE_TYPES = [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/mp4', 'm4a'], ['audio/ogg;codecs=opus', 'ogg']];
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-async function recordNote() {
-  const chatId = chat.id;
+const MIC = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const SEND = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>';
+
+// hold is where the finger went down; without it (keyboard) the recording starts locked.
+async function startNote(hold) {
+  if (note || !chat) return;
   const type = window.MediaRecorder && navigator.mediaDevices?.getUserMedia && NOTE_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime));
   if (!type) throw new Error('This browser cannot record audio.');
+  const current = note = { chat: chat.id, hold, locked: !hold, ext: type[1], mime: type[0].split(';')[0], parts: [] };
+  drawRecorder();
+  const asked = Date.now();
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { throw new Error('Allow the microphone to record a voice note.'); }
-  if (chat?.id !== chatId || note) return stream.getTracks().forEach(track => track.stop());
-  const recorder = new MediaRecorder(stream, { mimeType: type[0], audioBitsPerSecond: 32000 });
-  const current = note = { chat: chatId, recorder, stream, ext: type[1], mime: type[0].split(';')[0], started: Date.now(), parts: [] };
+  catch { if (note === current) dropNote(); throw new Error('Allow the microphone to record a voice note.'); }
+  // Released or cancelled while the phone was getting the microphone ready.
+  if (note !== current) return stream.getTracks().forEach(track => track.stop());
+  current.stream = stream;
+  // A long wait means the permission question was showing, so the finger may be gone.
+  if (current.hold && Date.now() - asked > 1500) { dropNote(); return showHint(); }
+  const recorder = current.recorder = new MediaRecorder(stream, { mimeType: type[0], audioBitsPerSecond: 32000 });
   recorder.ondataavailable = e => current.parts.push(e.data);
   recorder.onstop = () => {
     stopMic(current);
     if (note !== current) return;  // cancelled
     current.blob = new Blob(current.parts, { type: current.mime });
-    openDialog(`<form data-f="voice"><b>${t('Send this voice note?')}</b><audio controls src="${URL.createObjectURL(current.blob)}"></audio>
-      <button class="btn">${t('Send')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+    if (current.then === 'preview') return previewNote(current);
+    note = null;
+    // If sending fails, the recording is kept so it can be tried again.
+    sendNote(current).catch(e => { oops(e); previewNote(current); });
   };
-  openDialog(`<form><b>🔴 ${t('Recording…')} <span id="elapsed">0:00</span></b><p class="mut">${t('Up to 1 minute.')}</p>
-    <button type="button" class="btn" data-a="stopnote">${t('Stop')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
   recorder.start();
+  current.started = Date.now();
+  navigator.vibrate?.(30);
   current.timer = setInterval(() => {
     const seconds = Math.min(NOTE_SECONDS, Math.floor((Date.now() - current.started) / 1000));
-    if ($('#elapsed')) $('#elapsed').textContent = clock(seconds);
-    if (seconds >= NOTE_SECONDS) stopRecording();
+    const elapsed = $('.recording .elapsed');
+    if (elapsed) elapsed.textContent = clock(seconds);
+    // At the limit nothing is sent until the player says so.
+    if (seconds >= NOTE_SECONDS) finishNote('preview');
   }, 250);
 }
-function stopRecording() {
-  if (note?.recorder.state !== 'recording') return;
-  note.seconds = Math.max(1, Math.min(NOTE_SECONDS, Math.round((Date.now() - note.started) / 1000)));
-  note.recorder.stop();
+function finishNote(then) {
+  const current = note;
+  if (!current || current.then) return;
+  // A quick tap is not a voice note.
+  if (!current.started || (then === 'send' && Date.now() - current.started < 800)) { dropNote(); return showHint(); }
+  current.then = then;
+  current.seconds = Math.max(1, Math.min(NOTE_SECONDS, Math.round((Date.now() - current.started) / 1000)));
+  current.hold = null;
+  current.recorder.stop();
+  clearRecorder();
+}
+function dropNote() {
+  const old = note;
+  if (!old) return;
+  note = null;
+  if (old.recorder?.state === 'recording') old.recorder.stop();
+  if (old.stream) stopMic(old);
+  clearRecorder();
 }
 // Releases the microphone.
 function stopMic(current) {
   clearInterval(current.timer);
   current.stream.getTracks().forEach(track => track.stop());
 }
+function clearRecorder() {
+  $('.recording')?.remove();
+  $('.mic')?.classList.remove('rec');
+}
+function drawRecorder() {
+  const elapsed = $('.recording .elapsed')?.textContent || '0:00';
+  $('.recording')?.remove();
+  const box = document.createElement('div');
+  box.className = note.locked ? 'recording locked' : 'recording';
+  box.innerHTML = note.locked
+    ? `<button type="button" class="ghost" data-rec="drop" aria-label="${t('Cancel')}">🗑️</button><span class="live">●</span><b class="elapsed">${elapsed}</b><span class="grow mut">${t('Recording…')}</span><button type="button" class="round" data-rec="send" aria-label="${t('Send')}">${SEND}</button>`
+    : `<span class="live">●</span><b class="elapsed">${elapsed}</b><span class="grow mut">‹ ${t('Slide to cancel')}</span><span class="lockhint">🔒<br>▲</span>`;
+  $('#bar').appendChild(box);
+  $('.mic').classList.toggle('rec', !note.locked);
+}
+function lockNote() {
+  note.locked = true;
+  note.hold = null;
+  drawRecorder();
+}
+function showHint() {
+  if (!$('.composer')) return;
+  $('.hint')?.remove();
+  const hint = document.createElement('div');
+  hint.className = 'hint';
+  hint.textContent = t('Hold the mic to record, release to send.');
+  $('#bar').appendChild(hint);
+  setTimeout(() => hint.remove(), 2500);
+}
+function previewNote(current) {
+  note = current;
+  current.preview = true;
+  openDialog(`<form data-f="voice"><b>${t('Send this voice note?')}</b><audio controls src="${URL.createObjectURL(current.blob)}"></audio>
+    <button class="btn">${t('Send')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+}
+async function sendNote(current) {
+  const box = $('#text');
+  if (box) box.placeholder = t('Sending…');
+  try {
+    const path = `${user.id}/${current.chat}/${Date.now()}.${current.ext}`;
+    await upload('chat', path, current.blob, { contentType: current.mime }, 'The voice note could not be sent. The limit is 60 chat photos and voice notes a day.');
+    const { error } = await db.from('messages').insert({ chat_id: current.chat, body: `🎤 ${clock(current.seconds)}`, voice_path: path });
+    if (error) { await db.storage.from('chat').remove([path]); throw error; }
+  } finally {
+    if (box) box.placeholder = t('Message');
+  }
+  if (chat?.id === current.chat) await show();
+}
+document.addEventListener('pointerdown', e => {
+  const mic = e.target.closest('.mic');
+  if (!mic || e.button) return;
+  e.preventDefault();  // keeps the keyboard as it is
+  try { mic.setPointerCapture(e.pointerId); } catch {}
+  startNote({ x: e.clientX, y: e.clientY, id: e.pointerId }).catch(oops);
+});
+document.addEventListener('pointermove', e => {
+  if (note?.hold?.id !== e.pointerId) return;
+  if (e.clientX - note.hold.x < -90) dropNote();
+  else if (e.clientY - note.hold.y < -70) lockNote();
+});
+document.addEventListener('pointerup', e => { if (note?.hold?.id === e.pointerId) finishNote('send'); });
+// The phone took the touch away (a call, a gesture): keep the recording and let the player decide.
+document.addEventListener('pointercancel', e => {
+  if (note?.hold?.id !== e.pointerId) return;
+  if (note.started) lockNote(); else dropNote();
+});
+document.addEventListener('contextmenu', e => { if (e.target.closest('.mic')) e.preventDefault(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-rec=drop]')) dropNote();
+  else if (e.target.closest('[data-rec=send]')) finishNote('send');
+  else if (e.detail === 0 && e.target.closest('.mic')) startNote(null).catch(oops);  // keyboard
+});
 async function deleteChatPhotos() {
   const bucket = db.storage.from('chat');
   for (const folder of await run(bucket.list(user.id, { limit: 1000 }))) {
@@ -232,7 +335,7 @@ async function showChat(mine) {
     nav: false,
     action: chat.group ? `<button class="ghost" data-a="leave">${t('Leave')}</button>`
       : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`,
-    bar: `<form class="composer" data-f="msg"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><button type="button" class="ghost attach" data-a="record" aria-label="${t('Record a voice note')}">🎤</button><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="btn">${t('Send')}</button></form>`
+    bar: `<form class="composer" data-f="msg" data-chat="${chat.id}"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="round send" aria-label="${t('Send')}">${SEND}</button><button type="button" class="round mic" aria-label="${t('Record a voice note')}">${MIC}</button></form>`
   });
   $('#text').value = draft;
   for (const player of players) $(`#main audio[data-path="${player.dataset.path}"]`)?.replaceWith(player);
@@ -245,12 +348,7 @@ let muted = true, watcher;
 const dialog = document.body.appendChild(document.createElement('dialog'));
 function openDialog(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
 // Closing the box by any route throws the recording away.
-dialog.addEventListener('close', () => {
-  if (!note || dialog.open) return;
-  const old = note; note = null;
-  if (old.recorder.state === 'recording') old.recorder.stop();
-  stopMic(old);
-});
+dialog.addEventListener('close', () => { if (note?.preview && !dialog.open) note = null; });
 
 async function showReels(mine) {
   // clips links to profiles two ways (author and likes), so the author link is named.
@@ -857,8 +955,6 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
-  async record() { await recordNote(); return false; },
-  stopnote() { stopRecording(); return false; },
   async follow(v, el) {
     el.disabled = true;
     const { error } = el.dataset.on === '1'
@@ -1083,12 +1179,8 @@ document.addEventListener('submit', async e => {
       dialog.close();
     }
     if (form.dataset.f === 'voice') {
-      const current = note;
       if (button) button.textContent = t('Sending…');
-      const path = `${user.id}/${current.chat}/${Date.now()}.${current.ext}`;
-      await upload('chat', path, current.blob, { contentType: current.mime }, 'The voice note could not be sent. The limit is 60 chat photos and voice notes a day.');
-      const { error } = await db.from('messages').insert({ chat_id: current.chat, body: `🎤 ${clock(current.seconds)}`, voice_path: path });
-      if (error) { await db.storage.from('chat').remove([path]); throw error; }
+      await sendNote(note);
       dialog.close();
     }
     if (form.dataset.f === 'msg') {

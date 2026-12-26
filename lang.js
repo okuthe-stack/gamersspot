@@ -159,7 +159,7 @@ const SW = {
   'The photo could not be sent. The limit is 60 chat photos and voice notes a day.': 'Picha haikutumwa. Kikomo ni picha na jumbe za sauti 60 kwa siku.',
 
   // Voice notes
-  'Record a voice note': 'Rekodi ujumbe wa sauti', 'Recording…': 'Inarekodi…', 'Stop': 'Simamisha', 'Up to 1 minute.': 'Hadi dakika 1.',
+  'Record a voice note': 'Rekodi ujumbe wa sauti', 'Recording…': 'Inarekodi…', 'Slide to cancel': 'Telezesha ili kughairi', 'Hold the mic to record, release to send.': 'Shikilia maikrofoni kurekodi, achilia ili kutuma.',
   'Send this voice note?': 'Utume ujumbe huu wa sauti?', 'Voice note no longer available': 'Ujumbe wa sauti haupatikani tena',
   'This browser cannot record audio.': 'Kivinjari hiki hakiwezi kurekodi sauti.',
   'Allow the microphone to record a voice note.': 'Ruhusu maikrofoni ili urekodi ujumbe wa sauti.',
