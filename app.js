@@ -104,7 +104,8 @@ async function show() {
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> Show when I am online or typing</label></div>` + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
+    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 Invite friends</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">Share my profile</button></div>` +
+      `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> Show when I am online or typing</label></div>` + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
       '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button><button class="link" data-a="askdelete">Delete my account</button></div>');
   }
@@ -368,6 +369,29 @@ async function shrink(file) {
   return new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error('Could not read that photo')), 'image/jpeg', 0.8));
 }
 
+// Sharing. The phone's share menu includes WhatsApp; other devices open WhatsApp directly.
+const APP_URL = location.origin + location.pathname;
+async function share(text, url) {
+  if (!navigator.share) return void window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
+  try { await navigator.share({ title: 'GamersSpot', text, url }); }
+  catch (e) { if (e.name !== 'AbortError') prompt('Copy this link:', url); }
+}
+// A shared profile link is remembered, so it still opens after someone signs in or creates an account.
+const shared = new URLSearchParams(location.search).get('u');
+if (shared && /^[a-z0-9_]{3,20}$/.test(shared)) {
+  try { localStorage.setItem('openPlayer', JSON.stringify({ name: shared, at: Date.now() })); } catch {}
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+async function openShared() {
+  let link;
+  try { link = JSON.parse(localStorage.getItem('openPlayer')); localStorage.removeItem('openPlayer'); } catch {}
+  if (!link || Date.now() - link.at > 86400000) return;
+  const player = await run(db.from('profiles').select('id').eq('username', link.name).maybeSingle());
+  if (!player) return alert('That player is no longer on GamersSpot.');
+  chat = null; actions.profile(player.id);
+  await show();
+}
+
 // Online and typing status. Both use private live channels, and nothing is saved.
 let online = new Set(), presence = null, typing = null, typedAt = 0;
 const typers = new Map();
@@ -500,7 +524,8 @@ async function showPlayer(mine) {
       ${ids.map(([g, id]) => `<div class="row"><span class="grow">${g} ID<br><b>${esc(id || 'not added')}</b></span>
         ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">Copy</button>` : ''}
         ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">Invite</button>` : ''}</div>`).join('')}
-      ${own ? '' : `<div class="row"><button class="btn" data-a="dm" data-v="${p.id}">Message</button>${report}</div>`}</div>` +
+      ${own ? '' : `<div class="row"><button class="btn" data-a="dm" data-v="${p.id}">Message</button>${report}</div>`}
+      <button class="ghost" data-a="shareprofile" data-v="${esc(p.username)}">Share profile</button></div>` +
     (clips.map(c => `<article class="card"><video class="clip" controls playsinline preload="metadata" src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}#t=0.1"></video>
       <p class="wrap"><b>${esc(c.game)}</b> ${esc(c.caption)}</p></article>`).join('') || '<p class="card mut">No reels yet.</p>'));
 }
@@ -713,6 +738,14 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
+  async shareapp() {
+    await share('Join me on GamersSpot to find eFootball and PUBG players:', APP_URL);
+    return false;
+  },
+  async shareprofile(v) {
+    await share(v === me.username ? 'Find me on GamersSpot:' : `Check out @${v} on GamersSpot:`, APP_URL + '?u=' + v);
+    return false;
+  },
   async delmsg(v, el) {
     if (!confirm('Delete this message for everyone in the chat?')) return false;
     // The photo goes first, so it is never left stored without its message.
@@ -849,7 +882,8 @@ document.addEventListener('submit', async e => {
       const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
       const isNew = !me;
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
-      if (isNew) startPresence(); else alert('Profile saved ✓');
+      if (isNew) { startPresence(); await show(); await openShared(); return; }
+      alert('Profile saved ✓');
     }
     if (form.dataset.f === 'post') {
       await run(db.from('posts').insert({ game: postGame, body: f.body.trim() }));
@@ -969,6 +1003,7 @@ async function signedIn(session) {
     history.replaceState(null, '', location.pathname);
     await openNote({ type: tapped[0], ref: tapped[1] });
   }
+  if (user && me && !status.banned) await openShared();
 }
 
 if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
