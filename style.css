@@ -111,3 +111,6 @@ nav .count{margin-left:2px;padding:0 4px}
 .badges span{border:1px solid var(--line);border-radius:10px;padding:4px 10px;font-size:13px}
 .badges small{display:block;color:var(--mut);font-size:11px}
 .card.rank{flex-direction:row;align-items:center;gap:10px}.rank .grow{flex:1;text-align:left}
+.composer input#text{min-width:0}
+dialog audio,.m audio{display:block;width:230px;max-width:100%;margin:4px 0}
+button.attach{font:inherit}

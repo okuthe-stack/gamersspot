@@ -156,7 +156,14 @@ const SW = {
   'You can keep up to 5 reels.': 'Unaweza kuweka hadi reels 5.',
   'You can keep up to 5 reels. Delete one to upload another.': 'Unaweza kuweka hadi reels 5. Futa moja ili upakie nyingine.',
   'You have too many story photos. Delete one or try again later.': 'Una picha nyingi mno za stori. Futa moja au ujaribu tena baadaye.',
-  'The photo could not be sent. The limit is 30 chat photos a day.': 'Picha haikutumwa. Kikomo ni picha 30 za gumzo kwa siku.',
+  'The photo could not be sent. The limit is 60 chat photos and voice notes a day.': 'Picha haikutumwa. Kikomo ni picha na jumbe za sauti 60 kwa siku.',
+
+  // Voice notes
+  'Record a voice note': 'Rekodi ujumbe wa sauti', 'Recording…': 'Inarekodi…', 'Stop': 'Simamisha', 'Up to 1 minute.': 'Hadi dakika 1.',
+  'Send this voice note?': 'Utume ujumbe huu wa sauti?', 'Voice note no longer available': 'Ujumbe wa sauti haupatikani tena',
+  'This browser cannot record audio.': 'Kivinjari hiki hakiwezi kurekodi sauti.',
+  'Allow the microphone to record a voice note.': 'Ruhusu maikrofoni ili urekodi ujumbe wa sauti.',
+  'The voice note could not be sent. The limit is 60 chat photos and voice notes a day.': 'Ujumbe wa sauti haukutumwa. Kikomo ni picha na jumbe za sauti 60 kwa siku.',
   'You cannot send messages in this chat.': 'Huwezi kutuma ujumbe kwenye gumzo hili.',
 
   // Errors, including the ones the database and sign-in service send

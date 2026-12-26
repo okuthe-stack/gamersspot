@@ -148,6 +148,56 @@ function chatPhoto(path) {
   if (!link) return `<span class="mut">${t('📷 Photo no longer available')}<br></span>`;
   return `<button class="photo" data-a="photo" data-v="${esc(path)}"><img src="${esc(link.url)}" alt="${t('Photo')}"></button>`;
 }
+function voiceNote(path) {
+  if (!path) return '';
+  const link = links.get(path);
+  if (!link) return `<span class="mut">${t('Voice note no longer available')}<br></span>`;
+  return `<audio controls preload="metadata" data-path="${esc(path)}" src="${esc(link.url)}"></audio>`;
+}
+
+// Voice notes are recorded in a box of their own, so a new message cannot interrupt the recording.
+const NOTE_SECONDS = 60;
+let note = null;
+// MP4 is tried first because every phone can play it.
+const NOTE_TYPES = [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/mp4', 'm4a'], ['audio/ogg;codecs=opus', 'ogg']];
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+async function recordNote() {
+  const chatId = chat.id;
+  const type = window.MediaRecorder && navigator.mediaDevices?.getUserMedia && NOTE_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime));
+  if (!type) throw new Error('This browser cannot record audio.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { throw new Error('Allow the microphone to record a voice note.'); }
+  if (chat?.id !== chatId || note) return stream.getTracks().forEach(track => track.stop());
+  const recorder = new MediaRecorder(stream, { mimeType: type[0], audioBitsPerSecond: 32000 });
+  const current = note = { chat: chatId, recorder, stream, ext: type[1], mime: type[0].split(';')[0], started: Date.now(), parts: [] };
+  recorder.ondataavailable = e => current.parts.push(e.data);
+  recorder.onstop = () => {
+    stopMic(current);
+    if (note !== current) return;  // cancelled
+    current.blob = new Blob(current.parts, { type: current.mime });
+    openDialog(`<form data-f="voice"><b>${t('Send this voice note?')}</b><audio controls src="${URL.createObjectURL(current.blob)}"></audio>
+      <button class="btn">${t('Send')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+  };
+  openDialog(`<form><b>🔴 ${t('Recording…')} <span id="elapsed">0:00</span></b><p class="mut">${t('Up to 1 minute.')}</p>
+    <button type="button" class="btn" data-a="stopnote">${t('Stop')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+  recorder.start();
+  current.timer = setInterval(() => {
+    const seconds = Math.min(NOTE_SECONDS, Math.floor((Date.now() - current.started) / 1000));
+    if ($('#elapsed')) $('#elapsed').textContent = clock(seconds);
+    if (seconds >= NOTE_SECONDS) stopRecording();
+  }, 250);
+}
+function stopRecording() {
+  if (note?.recorder.state !== 'recording') return;
+  note.seconds = Math.max(1, Math.min(NOTE_SECONDS, Math.round((Date.now() - note.started) / 1000)));
+  note.recorder.stop();
+}
+// Releases the microphone.
+function stopMic(current) {
+  clearInterval(current.timer);
+  current.stream.getTracks().forEach(track => track.stop());
+}
 async function deleteChatPhotos() {
   const bucket = db.storage.from('chat');
   for (const folder of await run(bucket.list(user.id, { limit: 1000 }))) {
@@ -172,17 +222,20 @@ async function showChat(mine) {
   if (mine !== turn || !chat) return;
   await markRead(q => q.eq('ref', chat.id));
   if (mine !== turn || !chat) return;
-  await signPhotos(msgs.map(m => m.photo_path).filter(Boolean));
+  await signPhotos(msgs.map(m => m.photo_path || m.voice_path).filter(Boolean));
   if (mine !== turn || !chat) return;
   const draft = $('#text')?.value || '';
+  // Voice notes already on screen are kept, so one that is playing does not stop.
+  const players = [...document.querySelectorAll('#main audio')];
   screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || '')}" aria-label="${t('Delete message')}">⋯</button>` : ''}</div>`).join('')}</div>`, {
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('Delete message')}">⋯</button>` : ''}</div>`).join('')}</div>`, {
     nav: false,
     action: chat.group ? `<button class="ghost" data-a="leave">${t('Leave')}</button>`
       : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`,
-    bar: `<form class="composer" data-f="msg"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="btn">${t('Send')}</button></form>`
+    bar: `<form class="composer" data-f="msg"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><button type="button" class="ghost attach" data-a="record" aria-label="${t('Record a voice note')}">🎤</button><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="btn">${t('Send')}</button></form>`
   });
   $('#text').value = draft;
+  for (const player of players) $(`#main audio[data-path="${player.dataset.path}"]`)?.replaceWith(player);
   listenTyping(chat.id);
   $('#main').scrollTop = $('#main').scrollHeight;
 }
@@ -191,6 +244,13 @@ async function showChat(mine) {
 let muted = true, watcher;
 const dialog = document.body.appendChild(document.createElement('dialog'));
 function openDialog(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
+// Closing the box by any route throws the recording away.
+dialog.addEventListener('close', () => {
+  if (!note || dialog.open) return;
+  const old = note; note = null;
+  if (old.recorder.state === 'recording') old.recorder.stop();
+  stopMic(old);
+});
 
 async function showReels(mine) {
   // clips links to profiles two ways (author and likes), so the author link is named.
@@ -797,6 +857,8 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
+  async record() { await recordNote(); return false; },
+  stopnote() { stopRecording(); return false; },
   async follow(v, el) {
     el.disabled = true;
     const { error } = el.dataset.on === '1'
@@ -1014,10 +1076,19 @@ document.addEventListener('submit', async e => {
     if (form.dataset.f === 'photo') {
       if (button) button.textContent = t('Sending…');
       const path = `${user.id}/${picked.chat}/${Date.now()}.jpg`;
-      await upload('chat', path, await shrink(picked.file), { contentType: 'image/jpeg' }, 'The photo could not be sent. The limit is 30 chat photos a day.');
+      await upload('chat', path, await shrink(picked.file), { contentType: 'image/jpeg' }, 'The photo could not be sent. The limit is 60 chat photos and voice notes a day.');
       const { error } = await db.from('messages').insert({ chat_id: picked.chat, body: f.caption.trim() || PHOTO, photo_path: path });
       if (error) { await db.storage.from('chat').remove([path]); throw error; }
       picked = null;
+      dialog.close();
+    }
+    if (form.dataset.f === 'voice') {
+      const current = note;
+      if (button) button.textContent = t('Sending…');
+      const path = `${user.id}/${current.chat}/${Date.now()}.${current.ext}`;
+      await upload('chat', path, current.blob, { contentType: current.mime }, 'The voice note could not be sent. The limit is 60 chat photos and voice notes a day.');
+      const { error } = await db.from('messages').insert({ chat_id: current.chat, body: `🎤 ${clock(current.seconds)}`, voice_path: path });
+      if (error) { await db.storage.from('chat').remove([path]); throw error; }
       dialog.close();
     }
     if (form.dataset.f === 'msg') {
