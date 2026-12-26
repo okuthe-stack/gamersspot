@@ -92,9 +92,9 @@ const SW = {
   'Like': 'Penda', 'Comments': 'Maoni', 'Sound on or off': 'Washa au zima sauti', 'No comments yet.': 'Bado hakuna maoni.',
   'Add a comment': 'Andika maoni', 'Comment': 'Toa maoni', 'Share a highlight': 'Shiriki video ya mchezo',
   'Game': 'Mchezo', 'Caption': 'Maelezo',
-  "MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.": 'MP4 au WebM, hadi MB 20 (klipu fupi). Yeyote aliye na kiungo cha video anaweza kuitazama.',
+  "MP4 or WebM, up to 10 MB (a short clip). Anyone with the video's link can watch it.": 'MP4 au WebM, hadi MB 10 (klipu fupi). Yeyote aliye na kiungo cha video anaweza kuitazama.',
   'Choose an MP4 or WebM video.': 'Chagua video ya MP4 au WebM.',
-  'That video is over 20 MB. Trim it or lower the quality.': 'Video hiyo inazidi MB 20. Ifupishe au punguza ubora.',
+  'That video is over 10 MB. Trim it or lower the quality.': 'Video hiyo inazidi MB 10. Ifupishe au punguza ubora.',
   'Delete this clip?': 'Ufute klipu hii?', 'New reels to watch': 'Kuna reels mpya za kutazama', 'Watch': 'Tazama',
 
   // Tournaments

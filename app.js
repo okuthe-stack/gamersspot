@@ -763,7 +763,7 @@ const actions = {
       <input type="file" name="video" accept="video/mp4,video/webm" required>
       <select name="game" aria-label="${t('Game')}">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
       <input name="caption" maxlength="150" placeholder="${t('Caption')}">
-      <p class="mut">${t("MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.")} ${t('You can keep up to 5 reels.')}</p>
+      <p class="mut">${t("MP4 or WebM, up to 10 MB (a short clip). Anyone with the video's link can watch it.")} ${t('You can keep up to 5 reels.')}</p>
       <button class="btn">${t('Upload')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
@@ -944,7 +944,7 @@ document.addEventListener('submit', async e => {
     if (form.dataset.f === 'clip') {
       const file = f.video;
       if (!['video/mp4', 'video/webm'].includes(file.type)) throw new Error('Choose an MP4 or WebM video.');
-      if (file.size > 20 * 1024 * 1024) throw new Error('That video is over 20 MB. Trim it or lower the quality.');
+      if (file.size > 10 * 1024 * 1024) throw new Error('That video is over 10 MB. Trim it or lower the quality.');
       if (button) button.textContent = t('Uploading…');
       const path = `${user.id}/${Date.now()}.${file.type === 'video/webm' ? 'webm' : 'mp4'}`;
       await upload('clips', path, file, { contentType: file.type, cacheControl: '31536000' }, 'You can keep up to 5 reels. Delete one to upload another.');
