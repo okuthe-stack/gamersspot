@@ -37,6 +37,19 @@ const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
   paintOnline();
 };
 
+// Installing. Android and computer browsers offer a one-tap prompt; elsewhere the steps are shown.
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('appinstalled', () => { installPrompt = null; hideInstall(); $('.install')?.remove(); });
+const installed = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const installButton = () => installed() ? '' : `<button type="button" class="ghost" data-a="install">📲 ${t('Install app')}</button>`;
+// The card on Find can be put away. The button stays under Me.
+function hideInstall() { try { localStorage.setItem('installLater', '1'); } catch {} }
+function installCard() {
+  try { if (localStorage.getItem('installLater')) return ''; } catch {}
+  return installed() ? '' : `<div class="card install"><b>${t('Add GamersSpot to your home screen')}</b><p class="mut">${t('Open it like any other app.')}</p>${installButton()}<button type="button" class="link" data-a="notnow">${t('Not now')}</button></div>`;
+}
+
 // Password box with a button that shows or hides what is typed.
 const EYE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>';
 const passwordField = (placeholder, autocomplete) => `<div class="pass"><input name="password" type="password" placeholder="${t(placeholder)}" minlength="8" autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required>
@@ -47,7 +60,7 @@ function authScreen() {
     <input name="email" type="email" placeholder="${t('Email')}" autocomplete="email" required>
     ${passwordField('Password (8 characters or more)', 'current-password')}
     <button class="btn" value="in">${t('Sign in')}</button><button class="ghost" value="up">${t('Create account')}</button><button type="button" class="link" data-a="forgot">${t('Forgot password?')}</button>
-    <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> ${t('I am 18 or older and I accept the')} <a href="privacy.html">${t('privacy policy and rules')}</a>.</label>${langButton()}</form>`, { nav: false });
+    <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> ${t('I am 18 or older and I accept the')} <a href="privacy.html">${t('privacy policy and rules')}</a>.</label>${installButton()}${langButton()}</form>`, { nav: false });
 }
 function profileFields(p = {}) {
   return `<input name="username" placeholder="${t('Username (a-z, 0-9, _)')}" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
@@ -83,7 +96,7 @@ async function show() {
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('');
-    screen(t('Find players'), storyRow() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
+    screen(t('Find players'), storyRow() + installCard() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
       (posts.map(p => `<article class="card"><div>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></div><p class="wrap">${esc(p.body)}</p>
         <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${t('Game ID')}: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || t('not added'))}</p>
@@ -124,7 +137,7 @@ async function show() {
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen(t('My profile'), `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button></div>` +
+    screen(t('My profile'), `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${installButton()}${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button></div>` +
       `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> ${t('Show when I am online or typing')}</label></div>` + (status.admin ? `<div class="card"><button class="btn" data-a="tab" data-v="mod">${t('Moderation')}</button></div>` : '') +
       (names.length ? `<div class="card"><b>${t('Blocked players')}</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">${t('Unblock')}</button></div>`).join('')}</div>` : '') +
       `<div class="card"><a href="privacy.html">${t('Privacy policy and rules')}</a><button class="ghost" data-a="signout">${t('Sign out')}</button><button class="link" data-a="askdelete">${t('Delete my account')}</button></div>`);
@@ -836,6 +849,23 @@ async function showAlerts(mine) {
 }
 
 const actions = {
+  async install() {
+    if (installPrompt) {
+      // The browser allows each prompt to be shown only once.
+      const prompt = installPrompt; installPrompt = null;
+      prompt.prompt();
+      await prompt.userChoice;
+      return false;
+    }
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const steps = apple
+      ? ['Open this page in Safari.', 'Tap the Share button.', 'Tap Add to Home Screen, then Add.']
+      : ['Open this page in Chrome.', 'Tap the ⋮ menu.', 'Tap Add to Home screen or Install app.'];
+    openDialog(`<b>${t('Install app')}</b><ol>${steps.map(step => `<li>${t(step)}</li>`).join('')}</ol>
+      <p class="mut">${t('Already installed? Open it from your home screen.')}</p><button type="button" class="ghost" data-a="close">${t('Close')}</button>`);
+    return false;
+  },
+  notnow() { hideInstall(); $('.install')?.remove(); return false; },
   lang() {
     lang = lang === 'sw' ? 'en' : 'sw';
     saveLanguage();

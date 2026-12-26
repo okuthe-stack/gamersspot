@@ -151,6 +151,15 @@ const SW = {
   'Won a tournament': 'Ameshinda mashindano', 'Won 3 tournaments': 'Ameshinda mashindano 3', 'Won 5 matches': 'Ameshinda mechi 5',
   'Hosted a finished tournament': 'Ameandaa mashindano yaliyokamilika', 'Shared a reel': 'Ameshiriki reel', 'Has 10 followers': 'Ana wafuasi 10',
 
+  // Installing
+  'Install app': 'Sakinisha programu', 'Add GamersSpot to your home screen': 'Weka GamersSpot kwenye skrini ya mwanzo',
+  'Open it like any other app.': 'Ifungue kama programu nyingine yoyote.', 'Not now': 'Si sasa',
+  'Open this page in Safari.': 'Fungua ukurasa huu kwenye Safari.', 'Tap the Share button.': 'Gusa kitufe cha Share.',
+  'Tap Add to Home Screen, then Add.': 'Gusa Add to Home Screen, kisha Add.',
+  'Open this page in Chrome.': 'Fungua ukurasa huu kwenye Chrome.', 'Tap the ⋮ menu.': 'Gusa menyu ya ⋮.',
+  'Tap Add to Home screen or Install app.': 'Gusa Add to Home screen au Install app.',
+  'Already installed? Open it from your home screen.': 'Tayari umeisakinisha? Ifungue kutoka kwenye skrini ya mwanzo.',
+
   // Limits
   'You are going too fast. Please wait a while and try again.': 'Unaenda kasi mno. Tafadhali subiri kidogo kisha ujaribu tena.',
   'You can keep up to 5 reels.': 'Unaweza kuweka hadi reels 5.',
