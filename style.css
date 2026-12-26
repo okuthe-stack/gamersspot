@@ -85,3 +85,7 @@ nav .count{margin-left:2px;padding:0 4px}
 .pass button{position:absolute;right:4px;top:0;bottom:0;width:40px;display:grid;place-items:center;background:none;border:0;color:var(--mut)}
 .pass button[aria-pressed=true]{color:var(--acc)}
 .pass button[aria-pressed=true] .slash{display:none}
+
+/* Player search and profiles */
+.name{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-align:left}
+.clip{width:100%;max-height:60vh;background:#000;border-radius:10px}
