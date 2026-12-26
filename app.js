@@ -15,7 +15,13 @@ async function run(query) { const { data, error } = await query; if (error) thro
 function errorText(message) {
   const missing = /^Add your (.+) ID under Me first$/.exec(message);
   if (missing) return t('Add your {game} ID under Me first', { game: missing[1] });
+  if (/row-level security policy for table "messages"/.test(message)) return t('You cannot send messages in this chat.');
   return t(/Failed to fetch/.test(message) ? 'Failed to fetch' : message);
+}
+// The storage limits in limits.sql refuse an upload with a technical message, so it is reworded.
+async function upload(bucket, path, body, options, full) {
+  const { error } = await db.storage.from(bucket).upload(path, body, options);
+  if (error) throw /row-level security/i.test(error.message) ? new Error(full) : error;
 }
 const oops = e => alert(errorText(e.message || 'Something went wrong. Check your connection.'));
 // Shows the other language's name, so it can be found by someone who cannot read this one.
@@ -757,7 +763,7 @@ const actions = {
       <input type="file" name="video" accept="video/mp4,video/webm" required>
       <select name="game" aria-label="${t('Game')}">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
       <input name="caption" maxlength="150" placeholder="${t('Caption')}">
-      <p class="mut">${t("MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.")}</p>
+      <p class="mut">${t("MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.")} ${t('You can keep up to 5 reels.')}</p>
       <button class="btn">${t('Upload')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
@@ -941,7 +947,7 @@ document.addEventListener('submit', async e => {
       if (file.size > 20 * 1024 * 1024) throw new Error('That video is over 20 MB. Trim it or lower the quality.');
       if (button) button.textContent = t('Uploading…');
       const path = `${user.id}/${Date.now()}.${file.type === 'video/webm' ? 'webm' : 'mp4'}`;
-      await run(db.storage.from('clips').upload(path, file, { contentType: file.type, cacheControl: '31536000' }));
+      await upload('clips', path, file, { contentType: file.type, cacheControl: '31536000' }, 'You can keep up to 5 reels. Delete one to upload another.');
       try { await run(db.from('clips').insert({ game: f.game, caption: f.caption.trim(), path })); }
       catch (err) { await db.storage.from('clips').remove([path]); throw err; }
       dialog.close();
@@ -958,7 +964,7 @@ document.addEventListener('submit', async e => {
       let path = null;
       if (file.size) {
         path = `${user.id}/${Date.now()}.jpg`;
-        await run(db.storage.from('stories').upload(path, await shrink(file), { contentType: 'image/jpeg' }));
+        await upload('stories', path, await shrink(file), { contentType: 'image/jpeg' }, 'You have too many story photos. Delete one or try again later.');
       }
       const { error } = await db.from('stories').insert({ body, path });
       if (error) { if (path) await db.storage.from('stories').remove([path]); throw error; }
@@ -976,7 +982,7 @@ document.addEventListener('submit', async e => {
     if (form.dataset.f === 'photo') {
       if (button) button.textContent = t('Sending…');
       const path = `${user.id}/${picked.chat}/${Date.now()}.jpg`;
-      await run(db.storage.from('chat').upload(path, await shrink(picked.file), { contentType: 'image/jpeg' }));
+      await upload('chat', path, await shrink(picked.file), { contentType: 'image/jpeg' }, 'The photo could not be sent. The limit is 30 chat photos a day.');
       const { error } = await db.from('messages').insert({ chat_id: picked.chat, body: f.caption.trim() || PHOTO, photo_path: path });
       if (error) { await db.storage.from('chat').remove([path]); throw error; }
       picked = null;

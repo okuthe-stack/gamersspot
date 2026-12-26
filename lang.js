@@ -144,6 +144,14 @@ const SW = {
   'post': 'posti', 'reel': 'reel', 'story': 'stori', 'comment': 'maoni', 'Delete this {kind}?': 'Ufute {kind} hii?',
   'Suspend @{name}? Their posts, reels, stories and comments will be deleted.': 'Umsimamishe @{name}? Posti, reels, stori na maoni yake yatafutwa.',
 
+  // Limits
+  'You are going too fast. Please wait a while and try again.': 'Unaenda kasi mno. Tafadhali subiri kidogo kisha ujaribu tena.',
+  'You can keep up to 5 reels.': 'Unaweza kuweka hadi reels 5.',
+  'You can keep up to 5 reels. Delete one to upload another.': 'Unaweza kuweka hadi reels 5. Futa moja ili upakie nyingine.',
+  'You have too many story photos. Delete one or try again later.': 'Una picha nyingi mno za stori. Futa moja au ujaribu tena baadaye.',
+  'The photo could not be sent. The limit is 30 chat photos a day.': 'Picha haikutumwa. Kikomo ni picha 30 za gumzo kwa siku.',
+  'You cannot send messages in this chat.': 'Huwezi kutuma ujumbe kwenye gumzo hili.',
+
   // Errors, including the ones the database and sign-in service send
   'Something went wrong. Check your connection.': 'Hitilafu imetokea. Angalia mtandao wako.',
   'Failed to fetch': 'Hakuna mtandao. Jaribu tena.',

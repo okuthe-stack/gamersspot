@@ -37,6 +37,9 @@ Upload the folder to any static host with HTTPS (Netlify, Vercel, Cloudflare Pag
 Then set that address as the Site URL in the Authentication settings.
 On a phone, use the browser's "Add to Home Screen" or "Install app".
 
+## Limits
+Run `limits.sql` once, after `follows.sql`. It caps uploads and how fast one player can post.
+
 ## Before strangers join
 - Turn **Confirm email** back on and connect your own email (SMTP) provider.
 - Read the `reports` table in the dashboard often, and decide how you remove abusive users.
