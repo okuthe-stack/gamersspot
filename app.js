@@ -112,6 +112,34 @@ const others = c => c.chat_members.filter(m => m.user_id !== user.id);
 const title = c => c.is_group ? c.name : '@' + (others(c)[0]?.profiles.username || 'player');
 const other = c => c.is_group ? '' : others(c)[0]?.user_id || '';
 
+// Photos in chat are private, so each one is opened with a link that expires. Links are reused
+// while they last, so redrawing the chat does not download the photos again.
+const PHOTO = '📷 Photo';
+const links = new Map();
+let picked = null;
+async function signPhotos(paths) {
+  const need = paths.filter(path => !(links.get(path)?.until > Date.now()));
+  if (!need.length) return;
+  const { data } = await db.storage.from('chat').createSignedUrls(need, 3600);
+  for (const item of data || []) if (item.signedUrl) links.set(item.path, { url: item.signedUrl, until: Date.now() + 3000000 });
+}
+function chatPhoto(path) {
+  if (!path) return '';
+  const link = links.get(path);
+  if (!link) return '<span class="mut">📷 Photo no longer available<br></span>';
+  return `<button class="photo" data-a="photo" data-v="${esc(path)}"><img src="${esc(link.url)}" alt="Photo"></button>`;
+}
+async function deleteChatPhotos() {
+  const bucket = db.storage.from('chat');
+  for (const folder of await run(bucket.list(user.id, { limit: 1000 }))) {
+    for (let round = 0; round < 50; round++) {
+      const files = await run(bucket.list(`${user.id}/${folder.name}`, { limit: 100 }));
+      if (!files.length) break;
+      await run(bucket.remove(files.map(file => `${user.id}/${folder.name}/${file.name}`)));
+    }
+  }
+}
+
 // The file name is the upload time, so the photo is hidden once the story is 24 hours old.
 function storyPhoto(path) {
   if (!path) return '';
@@ -125,13 +153,15 @@ async function showChat(mine) {
   if (mine !== turn || !chat) return;
   await markRead(q => q.eq('ref', chat.id));
   if (mine !== turn || !chat) return;
+  await signPhotos(msgs.map(m => m.photo_path).filter(Boolean));
+  if (mine !== turn || !chat) return;
   const draft = $('#text')?.value || '';
   screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${esc(m.body)}</div>`).join('')}</div>`, {
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}</div>`).join('')}</div>`, {
     nav: false,
     action: chat.group ? '<button class="ghost" data-a="leave">Leave</button>'
       : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">Report or block</button>`,
-    bar: '<form class="composer" data-f="msg"><input id="text" name="body" maxlength="1000" placeholder="Message" autocomplete="off" required><button class="btn">Send</button></form>'
+    bar: '<form class="composer" data-f="msg"><label class="ghost attach" aria-label="Send a photo">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="Message" autocomplete="off" required><button class="btn">Send</button></form>'
   });
   $('#text').value = draft;
   $('#main').scrollTop = $('#main').scrollHeight;
@@ -375,6 +405,7 @@ async function stopPush() {
 // Videos and photos are removed first, then the database removes everything else.
 async function deleteAccount() {
   await removeFiles(user.id);
+  await deleteChatPhotos();
   await run(db.rpc('delete_my_account'));
   try { await stopPush(); } catch {}
   dialog.close();
@@ -628,6 +659,10 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
+  photo(v) {
+    openDialog(`<img class="full" src="${esc(links.get(v)?.url || '')}" alt="Photo"><button type="button" class="ghost" data-a="close">Close</button>`);
+    return false;
+  },
   sound(v, el) {
     muted = !muted;
     document.querySelectorAll('.reel video').forEach(x => { x.muted = muted; });
@@ -697,6 +732,16 @@ const actions = {
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   try { if (await actions[el.dataset.a](el.dataset.v, el) !== false) await show(); } catch (err) { oops(err); }
+});
+// A chosen photo is shown first, so nothing is sent by accident.
+document.addEventListener('change', e => {
+  if (e.target.id !== 'pick' || !e.target.files[0] || !chat) return;
+  picked = { file: e.target.files[0], chat: chat.id };
+  e.target.value = '';
+  const preview = URL.createObjectURL(picked.file);
+  openDialog(`<form data-f="photo"><b>Send this photo?</b><img class="full" src="${preview}" alt="Chosen photo">
+    <input name="caption" maxlength="300" placeholder="Add a caption (optional)" autocomplete="off">
+    <button class="btn">Send</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
 });
 document.addEventListener('change', e => { if (e.target.id === 'game') { game = e.target.value; if (game !== 'All') postGame = game; show().catch(oops); }
   if (e.target.id === 'postgame') postGame = e.target.value;
@@ -793,6 +838,15 @@ document.addEventListener('submit', async e => {
       viewer.close();
       alert('Reply sent. You will find it in Chats.');
     }
+    if (form.dataset.f === 'photo') {
+      if (button) button.textContent = 'Sending…';
+      const path = `${user.id}/${picked.chat}/${Date.now()}.jpg`;
+      await run(db.storage.from('chat').upload(path, await shrink(picked.file), { contentType: 'image/jpeg' }));
+      const { error } = await db.from('messages').insert({ chat_id: picked.chat, body: f.caption.trim() || PHOTO, photo_path: path });
+      if (error) { await db.storage.from('chat').remove([path]); throw error; }
+      picked = null;
+      dialog.close();
+    }
     if (form.dataset.f === 'msg') {
       await run(db.from('messages').insert({ chat_id: chat.id, body: f.body.trim() }));
       $('#text').value = '';
@@ -801,7 +855,7 @@ document.addEventListener('submit', async e => {
   } catch (err) {
     oops(err.code === '23505' ? { message: 'That username is taken.' } : err);
   } finally {
-    if (button) { button.disabled = false; if (button.textContent === 'Uploading…') button.textContent = 'Upload'; }
+    if (button) { button.disabled = false; if (button.textContent === 'Uploading…') button.textContent = 'Upload'; if (button.textContent === 'Sending…') button.textContent = 'Send'; }
   }
 });
 

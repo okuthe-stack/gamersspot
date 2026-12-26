@@ -18,7 +18,10 @@ Run `push.sql`, create an Edge Function named `push` from `push-function.txt` wi
 Run `delete-account.sql` once, after `push.sql`.
 
 ## Moderation
-Put your username in `moderation.sql` and run it once, after `delete-account.sql`.
+Check the admin username in `moderation.sql` and run it once, after `delete-account.sql`.
+
+## Photos in chat
+Run `chat-photos.sql` once, after `moderation.sql`.
 
 ## Put it online
 Upload the folder to any static host with HTTPS (Netlify, Vercel, Cloudflare Pages or GitHub Pages).
