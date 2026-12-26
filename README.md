@@ -23,6 +23,9 @@ Check the admin username in `moderation.sql` and run it once, after `delete-acco
 ## Photos in chat
 Run `chat-photos.sql` once, after `moderation.sql`.
 
+## Deleting messages
+Run `delete-messages.sql` once, after `chat-photos.sql`.
+
 ## Put it online
 Upload the folder to any static host with HTTPS (Netlify, Vercel, Cloudflare Pages or GitHub Pages).
 Then set that address as the Site URL in the Authentication settings.

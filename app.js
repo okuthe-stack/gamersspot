@@ -157,7 +157,7 @@ async function showChat(mine) {
   if (mine !== turn || !chat) return;
   const draft = $('#text')?.value || '';
   screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}</div>`).join('')}</div>`, {
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || '')}" aria-label="Delete message">⋯</button>` : ''}</div>`).join('')}</div>`, {
     nav: false,
     action: chat.group ? '<button class="ghost" data-a="leave">Leave</button>'
       : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">Report or block</button>`,
@@ -659,6 +659,12 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
+  async delmsg(v, el) {
+    if (!confirm('Delete this message for everyone in the chat?')) return false;
+    // The photo goes first, so it is never left stored without its message.
+    if (el.dataset.path) await run(db.storage.from('chat').remove([el.dataset.path]));
+    await run(db.from('messages').delete().eq('id', v));
+  },
   photo(v) {
     openDialog(`<img class="full" src="${esc(links.get(v)?.url || '')}" alt="Photo"><button type="button" class="ghost" data-a="close">Close</button>`);
     return false;
@@ -882,6 +888,8 @@ async function signedIn(session) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, refresh)
+      // A deleted message disappears from the other players' screens too.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, refresh)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe();
     await refreshCounts();
