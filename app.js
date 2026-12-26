@@ -12,48 +12,55 @@ const badge = n => n ? `<span class="count">${n > 9 ? '9+' : n}</span>` : '';
 
 // Throws on any database error so one handler can show it.
 async function run(query) { const { data, error } = await query; if (error) throw error; return data; }
-const oops = e => alert(e.message || 'Something went wrong. Check your connection.');
+function errorText(message) {
+  const missing = /^Add your (.+) ID under Me first$/.exec(message);
+  if (missing) return t('Add your {game} ID under Me first', { game: missing[1] });
+  return t(/Failed to fetch/.test(message) ? 'Failed to fetch' : message);
+}
+const oops = e => alert(errorText(e.message || 'Something went wrong. Check your connection.'));
+// Shows the other language's name, so it can be found by someone who cannot read this one.
+const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${lang === 'sw' ? 'English' : 'Kiswahili'}</button>`;
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
-  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' ? '<button class="ghost" data-a="back" aria-label="Back">‹</button>' : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="Notifications">🔔${badge(unread)}</button>` : ''}`;
+  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
   $('#bar').innerHTML = bar;
-  $('#nav').innerHTML = nav ? [['find','🎮 Find'],['reels','🎬 Reels'],['events','🏆 Events'],['chats','💬 Chats'],['me','👤 Me']].map(([k,l]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}">${l}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
+  $('#nav').innerHTML = nav ? [['find','🎮','Find'],['reels','🎬','Reels'],['events','🏆','Events'],['chats','💬','Chats'],['me','👤','Me']].map(([k,l,n]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}"><i>${l}</i>${t(n)}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
   paintOnline();
 };
 
 // Password box with a button that shows or hides what is typed.
 const EYE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>';
-const passwordField = (placeholder, autocomplete) => `<div class="pass"><input name="password" type="password" placeholder="${placeholder}" minlength="8" autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required>
-  <button type="button" data-a="eye" aria-label="Show password" aria-pressed="false">${EYE}</button></div>`;
+const passwordField = (placeholder, autocomplete) => `<div class="pass"><input name="password" type="password" placeholder="${t(placeholder)}" minlength="8" autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required>
+  <button type="button" data-a="eye" aria-label="${t('Show password')}" aria-pressed="false">${EYE}</button></div>`;
 
 function authScreen() {
-  screen('GamersSpot', `<form class="card" data-f="auth"><p>Find players, form squads and chat.</p>
-    <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+  screen('GamersSpot', `<form class="card" data-f="auth"><p>${t('Find players, form squads and chat.')}</p>
+    <input name="email" type="email" placeholder="${t('Email')}" autocomplete="email" required>
     ${passwordField('Password (8 characters or more)', 'current-password')}
-    <button class="btn" value="in">Sign in</button><button class="ghost" value="up">Create account</button><button type="button" class="link" data-a="forgot">Forgot password?</button>
-    <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> I am 18 or older and I accept the <a href="privacy.html">privacy policy and rules</a>.</label></form>`, { nav: false });
+    <button class="btn" value="in">${t('Sign in')}</button><button class="ghost" value="up">${t('Create account')}</button><button type="button" class="link" data-a="forgot">${t('Forgot password?')}</button>
+    <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> ${t('I am 18 or older and I accept the')} <a href="privacy.html">${t('privacy policy and rules')}</a>.</label>${langButton()}</form>`, { nav: false });
 }
 function profileFields(p = {}) {
-  return `<input name="username" placeholder="Username (a-z, 0-9, _)" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
-    <textarea name="bio" maxlength="160" placeholder="Bio">${esc(p.bio)}</textarea>
-    <input name="efootball_id" maxlength="40" placeholder="eFootball ID" value="${esc(p.efootball_id)}">
-    <input name="pubg_id" maxlength="40" placeholder="PUBG Mobile ID" value="${esc(p.pubg_id)}">
-    <p class="mut">Signed-in players can see your profile and game IDs.</p>`;
+  return `<input name="username" placeholder="${t('Username (a-z, 0-9, _)')}" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
+    <textarea name="bio" maxlength="160" placeholder="${t('Bio')}">${esc(p.bio)}</textarea>
+    <input name="efootball_id" maxlength="40" placeholder="${t('eFootball ID')}" value="${esc(p.efootball_id)}">
+    <input name="pubg_id" maxlength="40" placeholder="${t('PUBG Mobile ID')}" value="${esc(p.pubg_id)}">
+    <p class="mut">${t('Signed-in players can see your profile and game IDs.')}</p>`;
 }
 
 async function show() {
   const mine = ++turn;
   if (!user) return authScreen();
   if (recovering) {
-    if (!$('[data-f=newpass]')) screen('New password', `<form class="card" data-f="newpass"><p>Choose a new password.</p>
+    if (!$('[data-f=newpass]')) screen(t('New password'), `<form class="card" data-f="newpass"><p>${t('Choose a new password.')}</p>
       ${passwordField('New password (8 characters or more)', 'new-password')}
-      <button class="btn">Save password</button></form>`, { nav: false });
+      <button class="btn">${t('Save password')}</button></form>`, { nav: false });
     return;
   }
-  if (!me) return screen('Create your profile', `<form class="card" data-f="profile">${profileFields()}<button class="btn">Start</button></form>`, { nav: false });
-  if (status.banned) return screen('Account suspended', `<div class="card"><p>Your account has been suspended for breaking the community rules.</p>
-    <p class="mut">If you think this is a mistake, use the contact address in the privacy policy.</p>
-    <a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button></div>`, { nav: false });
+  if (!me) return screen(t('Create your profile'), `<form class="card" data-f="profile">${profileFields()}<button class="btn">${t('Start')}</button>${langButton()}</form>`, { nav: false });
+  if (status.banned) return screen(t('Account suspended'), `<div class="card"><p>${t('Your account has been suspended for breaking the community rules.')}</p>
+    <p class="mut">${t('If you think this is a mistake, use the contact address in the privacy policy.')}</p>
+    <a href="privacy.html">${t('Privacy policy and rules')}</a>${langButton()}<button class="ghost" data-a="signout">${t('Sign out')}</button></div>`, { nav: false });
   if (chat) return showChat(mine);
   if (tab === 'find') {
     let query = db.from('posts').select('id,game,body,author,created_at,profiles(username,efootball_id,pubg_id)');
@@ -66,15 +73,15 @@ async function show() {
     const box = $('textarea[name=body]');
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
-    const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? 'All games' : g}</option>`).join('');
-    screen('Find players', storyRow() + `<div class="card"><button class="ghost" data-a="search">🔍 Search players by username</button></div><div class="card"><select id="game" aria-label="Show posts for">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="Whose posts"><option value="all">Posts from everyone</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>Posts from players I follow</option></select></div>
-      <form class="card" data-f="post"><select id="postgame" aria-label="Game for your post">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="Looking for a teammate or rival?" required></textarea><button class="btn">Post</button></form>` +
+    const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('');
+    screen(t('Find players'), storyRow() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
+      <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
       (posts.map(p => `<article class="card"><div>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></div><p class="wrap">${esc(p.body)}</p>
-        <p class="mut">${new Date(p.created_at).toLocaleString()} · Game ID: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || 'not added')}</p>
+        <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${t('Game ID')}: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || t('not added'))}</p>
         <div class="row">${p.author === user.id
-          ? `<button class="ghost" data-a="delpost" data-v="${p.id}">Delete</button>`
-          : `<button class="btn" data-a="invite" data-v="${p.author}" data-g="${esc(p.game)}">Invite to play</button><button class="ghost" data-a="dm" data-v="${p.author}">Message</button><button class="ghost" data-a="player" data-v="${p.author}" data-n="${esc(p.profiles.username)}">Report or block</button>`}</div></article>`).join('')
-        || `<p class="card mut">${onlyFollowed ? 'No posts from players you follow. Open a profile and tap Follow.' : 'No posts yet. Be the first.'}</p>`));
+          ? `<button class="ghost" data-a="delpost" data-v="${p.id}">${t('Delete')}</button>`
+          : `<button class="btn" data-a="invite" data-v="${p.author}" data-g="${esc(p.game)}">${t('Invite to play')}</button><button class="ghost" data-a="dm" data-v="${p.author}">${t('Message')}</button><button class="ghost" data-a="player" data-v="${p.author}" data-n="${esc(p.profiles.username)}">${t('Report or block')}</button>`}</div></article>`).join('')
+        || `<p class="card mut">${t(onlyFollowed ? 'No posts from players you follow. Open a profile and tap Follow.' : 'No posts yet. Be the first.')}</p>`));
     const fresh = $('textarea[name=body]');
     fresh.value = draft;
     if (typing) { fresh.focus(); fresh.setSelectionRange(start, end); }
@@ -97,23 +104,23 @@ async function show() {
     if (mine !== turn) return;
     const latest = c => c.messages[0]?.created_at || c.created_at;
     chats.sort((a, b) => latest(b).localeCompare(latest(a)));
-    screen('Chats', `<form class="card" data-f="squad"><b>New squad</b><input name="name" maxlength="40" placeholder="Squad name" required>
-      <input name="players" placeholder="Usernames, separated by commas" autocapitalize="none" required><button class="btn">Create squad</button></form>` +
-      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}"><b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(c.messages[0]?.body.slice(0, 60) || 'No messages yet')}</p></button>`).join('')
-        || '<p class="card mut">No chats yet. Message someone from Find.</p>'));
+    screen(t('Chats'), `<form class="card" data-f="squad"><b>${t('New squad')}</b><input name="name" maxlength="40" placeholder="${t('Squad name')}" required>
+      <input name="players" placeholder="${t('Usernames, separated by commas')}" autocapitalize="none" required><button class="btn">${t('Create squad')}</button></form>` +
+      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}"><b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(c.messages[0]?.body === PHOTO ? t(PHOTO) : c.messages[0]?.body.slice(0, 60) || t('No messages yet'))}</p></button>`).join('')
+        || `<p class="card mut">${t('No chats yet. Message someone from Find.')}</p>`));
   } else {
     const blocked = await run(db.from('blocks').select('blocked'));
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 Invite friends</button><button class="ghost" data-a="profile" data-v="${user.id}">View my profile</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">Share my profile</button></div>` +
-      `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> Show when I am online or typing</label></div>` + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
-      (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
-      '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button><button class="link" data-a="askdelete">Delete my account</button></div>');
+    screen(t('My profile'), `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button></div>` +
+      `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> ${t('Show when I am online or typing')}</label></div>` + (status.admin ? `<div class="card"><button class="btn" data-a="tab" data-v="mod">${t('Moderation')}</button></div>` : '') +
+      (names.length ? `<div class="card"><b>${t('Blocked players')}</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">${t('Unblock')}</button></div>`).join('')}</div>` : '') +
+      `<div class="card"><a href="privacy.html">${t('Privacy policy and rules')}</a><button class="ghost" data-a="signout">${t('Sign out')}</button><button class="link" data-a="askdelete">${t('Delete my account')}</button></div>`);
   }
 }
 const others = c => c.chat_members.filter(m => m.user_id !== user.id);
-const title = c => c.is_group ? c.name : '@' + (others(c)[0]?.profiles.username || 'player');
+const title = c => c.is_group ? c.name : '@' + (others(c)[0]?.profiles.username || t('player'));
 const other = c => c.is_group ? '' : others(c)[0]?.user_id || '';
 
 // Photos in chat are private, so each one is opened with a link that expires. Links are reused
@@ -130,8 +137,8 @@ async function signPhotos(paths) {
 function chatPhoto(path) {
   if (!path) return '';
   const link = links.get(path);
-  if (!link) return '<span class="mut">📷 Photo no longer available<br></span>';
-  return `<button class="photo" data-a="photo" data-v="${esc(path)}"><img src="${esc(link.url)}" alt="Photo"></button>`;
+  if (!link) return `<span class="mut">${t('📷 Photo no longer available')}<br></span>`;
+  return `<button class="photo" data-a="photo" data-v="${esc(path)}"><img src="${esc(link.url)}" alt="${t('Photo')}"></button>`;
 }
 async function deleteChatPhotos() {
   const bucket = db.storage.from('chat');
@@ -148,8 +155,8 @@ async function deleteChatPhotos() {
 function storyPhoto(path) {
   if (!path) return '';
   const uploaded = Number(path.split('/')[1]?.split('.')[0]);
-  if (Date.now() - uploaded > 86400000) return '<span class="mut">📷 Story photo expired<br></span>';
-  return `<img class="quoted" src="${esc(db.storage.from('stories').getPublicUrl(path).data.publicUrl)}" alt="Story being replied to" onerror="this.replaceWith('📷 Story photo no longer available ')">`;
+  if (Date.now() - uploaded > 86400000) return `<span class="mut">${t('📷 Story photo expired')}<br></span>`;
+  return `<img class="quoted" src="${esc(db.storage.from('stories').getPublicUrl(path).data.publicUrl)}" alt="${t('Story being replied to')}" onerror="this.replaceWith('${t('📷 Story photo no longer available')} ')">`;
 }
 
 async function showChat(mine) {
@@ -161,11 +168,11 @@ async function showChat(mine) {
   if (mine !== turn || !chat) return;
   const draft = $('#text')?.value || '';
   screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || '')}" aria-label="Delete message">⋯</button>` : ''}</div>`).join('')}</div>`, {
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || '')}" aria-label="${t('Delete message')}">⋯</button>` : ''}</div>`).join('')}</div>`, {
     nav: false,
-    action: chat.group ? '<button class="ghost" data-a="leave">Leave</button>'
-      : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">Report or block</button>`,
-    bar: '<form class="composer" data-f="msg"><label class="ghost attach" aria-label="Send a photo">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="Message" autocomplete="off" required><button class="btn">Send</button></form>'
+    action: chat.group ? `<button class="ghost" data-a="leave">${t('Leave')}</button>`
+      : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`,
+    bar: `<form class="composer" data-f="msg"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="btn">${t('Send')}</button></form>`
   });
   $('#text').value = draft;
   listenTyping(chat.id);
@@ -182,17 +189,17 @@ async function showReels(mine) {
   const clips = await run(db.from('clips').select('id,game,caption,path,author,profiles!clips_author_fkey(username),clip_likes(user_id),clip_comments(count)')
     .order('created_at', { ascending: false }).limit(20));
   if (mine !== turn) return;
-  screen('Reels', clips.length ? `<div class="reels">${clips.map(c => {
+  screen(t('Reels'), clips.length ? `<div class="reels">${clips.map(c => {
     const liked = c.clip_likes.some(l => l.user_id === user.id), name = esc(c.profiles.username);
     return `<section class="reel"><video data-src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}" loop playsinline preload="none" ${muted ? 'muted' : ''}></video>
       <div class="cap">${nameLink(c.author, c.profiles.username)} <b>· ${esc(c.game)}</b><br>${esc(c.caption)}</div>
-      <div class="side"><button data-a="like" data-v="${c.id}" data-on="${liked ? 1 : 0}" data-count="${c.clip_likes.length}" aria-label="Like">${liked ? '❤️' : '🤍'} ${c.clip_likes.length}</button>
-      <button data-a="comments" data-v="${c.id}" aria-label="Comments">💬 ${c.clip_comments[0]?.count || 0}</button>
-      <button data-a="sound" aria-label="Sound on or off">${muted ? '🔇' : '🔊'}</button>
+      <div class="side"><button data-a="like" data-v="${c.id}" data-on="${liked ? 1 : 0}" data-count="${c.clip_likes.length}" aria-label="${t('Like')}">${liked ? '❤️' : '🤍'} ${c.clip_likes.length}</button>
+      <button data-a="comments" data-v="${c.id}" aria-label="${t('Comments')}">💬 ${c.clip_comments[0]?.count || 0}</button>
+      <button data-a="sound" aria-label="${t('Sound on or off')}">${muted ? '🔇' : '🔊'}</button>
       ${c.author === user.id
-        ? `<button data-a="delclip" data-v="${c.id}" data-path="${esc(c.path)}" aria-label="Delete">🗑️</button>`
-        : `<button data-a="dm" data-v="${c.author}" aria-label="Message">✉️</button><button data-a="player" data-v="${c.author}" data-n="${name}" data-about="Clip ${c.id}: " aria-label="Report or block">🚩</button>`}</div></section>`;
-  }).join('')}</div>` : '<p class="card mut">No highlights yet. Upload the first one.</p>', { action: '<button class="btn" data-a="upload">+ Upload</button>' });
+        ? `<button data-a="delclip" data-v="${c.id}" data-path="${esc(c.path)}" aria-label="${t('Delete')}">🗑️</button>`
+        : `<button data-a="dm" data-v="${c.author}" aria-label="${t('Message')}">✉️</button><button data-a="player" data-v="${c.author}" data-n="${name}" data-about="Clip ${c.id}: " aria-label="${t('Report or block')}">🚩</button>`}</div></section>`;
+  }).join('')}</div>` : `<p class="card mut">${t('No highlights yet. Upload the first one.')}</p>`, { action: `<button class="btn" data-a="upload">${t('+ Upload')}</button>` });
 
   seeReels(clips[0]?.created_at);
   // Only the clip on screen is downloaded and played, to save data.
@@ -211,8 +218,8 @@ async function showReels(mine) {
 
 async function showComments(clip) {
   const list = await run(db.from('clip_comments').select('id,body,author,profiles(username)').eq('clip_id', clip).order('created_at').limit(100));
-  openDialog(`<b>Comments</b>${list.map(c => `<div class="comment"><span class="grow"><b>@${esc(c.profiles.username)}</b> ${esc(c.body)}</span>${c.author === user.id ? `<button class="link" data-a="delcomment" data-v="${c.id}" data-clip="${clip}">Delete</button>` : ''}</div>`).join('') || '<p class="mut">No comments yet.</p>'}
-    <form data-f="comment" data-clip="${clip}"><input name="body" maxlength="300" placeholder="Add a comment" autocomplete="off" required><button class="btn">Comment</button><button type="button" class="ghost" data-a="close">Close</button></form>`);
+  openDialog(`<b>${t('Comments')}</b>${list.map(c => `<div class="comment"><span class="grow"><b>@${esc(c.profiles.username)}</b> ${esc(c.body)}</span>${c.author === user.id ? `<button class="link" data-a="delcomment" data-v="${c.id}" data-clip="${clip}">${t('Delete')}</button>` : ''}</div>`).join('') || `<p class="mut">${t('No comments yet.')}</p>`}
+    <form data-f="comment" data-clip="${clip}"><input name="body" maxlength="300" placeholder="${t('Add a comment')}" autocomplete="off" required><button class="btn">${t('Comment')}</button><button type="button" class="ghost" data-a="close">${t('Close')}</button></form>`);
   const button = document.querySelector(`[data-a=comments][data-v="${clip}"]`);
   if (button) button.textContent = `💬 ${list.length}`;
 }
@@ -221,15 +228,15 @@ async function showComments(clip) {
 const gameId = (profile, g) => (g === 'eFootball' ? profile.efootball_id : profile.pubg_id) || '';
 const CUP = 'id,name,game,starts_at,max_players,details,status,champion,host,profiles!tournaments_host_fkey(username),tournament_entries(user_id,profiles(username,efootball_id,pubg_id))';
 const STATUS = { open: 'Registration open', live: 'In progress', done: 'Finished' };
-const when = c => new Date(c.starts_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-const summary = c => `<b>${esc(c.name)}</b><p class="mut">${esc(c.game)} · ${esc(when(c))} · ${c.tournament_entries.length}/${c.max_players} players · Free entry</p>
-  <p class="mut">Host: @${esc(c.profiles.username)} · ${STATUS[c.status]}</p>`;
+const when = c => new Date(c.starts_at).toLocaleString(locale() || [], { dateStyle: 'medium', timeStyle: 'short' });
+const summary = c => `<b>${esc(c.name)}</b><p class="mut">${esc(c.game)} · ${esc(when(c))} · ${t('{n}/{max} players', { n: c.tournament_entries.length, max: c.max_players })} · ${t('Free entry')}</p>
+  <p class="mut">${t('Host')}: @${esc(c.profiles.username)} · ${t(STATUS[c.status])}</p>`;
 
 async function showEvents(mine) {
   const cups = await run(db.from('tournaments').select(CUP).order('created_at', { ascending: false }).limit(30));
   if (mine !== turn) return;
-  screen('Tournaments', cups.map(c => `<article class="card">${summary(c)}<button class="btn" data-a="opencup" data-v="${c.id}">View</button></article>`).join('')
-    || '<p class="card mut">No tournaments yet. Host the first one.</p>', { action: '<button class="btn" data-a="host">+ Host</button>' });
+  screen(t('Tournaments'), cups.map(c => `<article class="card">${summary(c)}<button class="btn" data-a="opencup" data-v="${c.id}">${t('View')}</button></article>`).join('')
+    || `<p class="card mut">${t('No tournaments yet. Host the first one.')}</p>`, { action: `<button class="btn" data-a="host">${t('+ Host')}</button>` });
 }
 
 async function showCup(mine) {
@@ -238,23 +245,23 @@ async function showCup(mine) {
   const matches = c.status === 'open' ? [] : await run(db.from('tournament_matches').select('id,round,slot,p1,p2,winner').eq('tournament_id', cup).order('round').order('slot'));
   if (mine !== turn) return;
   const entries = c.tournament_entries, joined = entries.some(e => e.user_id === user.id), hosting = c.host === user.id;
-  const name = id => { const e = entries.find(x => x.user_id === id); return id ? '@' + esc(e?.profiles.username || 'player') : 'To be decided'; };
+  const name = id => { const e = entries.find(x => x.user_id === id); return id ? '@' + esc(e?.profiles.username || t('player')) : t('To be decided'); };
   const rounds = Math.max(0, ...matches.map(m => m.round));
-  const label = r => r === rounds ? 'Final' : r === rounds - 1 ? 'Semi-finals' : 'Round ' + r;
+  const label = r => r === rounds ? t('Final') : r === rounds - 1 ? t('Semi-finals') : t('Round {n}', { n: r });
   let actions = '';
   if (c.status === 'open') {
-    actions += joined ? `<button class="ghost" data-a="leavecup">Leave tournament</button>`
-      : entries.length < c.max_players ? `<button class="btn" data-a="joincup">Register</button>` : '<p class="mut">Full</p>';
-    if (hosting) actions += `<button class="btn" data-a="startcup" ${entries.length < 2 ? 'disabled' : ''}>Start tournament</button>`;
+    actions += joined ? `<button class="ghost" data-a="leavecup">${t('Leave tournament')}</button>`
+      : entries.length < c.max_players ? `<button class="btn" data-a="joincup">${t('Register')}</button>` : `<p class="mut">${t('Full')}</p>`;
+    if (hosting) actions += `<button class="btn" data-a="startcup" ${entries.length < 2 ? 'disabled' : ''}>${t('Start tournament')}</button>`;
   }
-  if (hosting) actions += '<button class="link" data-a="delcup">Delete tournament</button>';
-  screen('Tournament', `<div class="card">${summary(c)}${c.details ? `<p class="wrap">${esc(c.details)}</p>` : ''}${actions}</div>` +
-    (c.champion ? `<div class="card new"><b>🏆 Champion: ${name(c.champion)}</b></div>` : '') +
+  if (hosting) actions += `<button class="link" data-a="delcup">${t('Delete tournament')}</button>`;
+  screen(t('Tournament'), `<div class="card">${summary(c)}${c.details ? `<p class="wrap">${esc(c.details)}</p>` : ''}${actions}</div>` +
+    (c.champion ? `<div class="card new"><b>🏆 ${t('Champion')}: ${name(c.champion)}</b></div>` : '') +
     matches.map((m, i) => `${matches[i - 1]?.round !== m.round ? `<p class="card mut"><b>${label(m.round)}</b></p>` : ''}
-      <div class="card"><p>${name(m.p1)} <span class="mut">vs</span> ${m.round === 1 && !m.p2 ? 'no opponent' : name(m.p2)}</p>
-      ${m.winner ? `<p class="mut">Winner: ${name(m.winner)}</p>`
-        : hosting && m.p1 && m.p2 ? `<div class="row">${[m.p1, m.p2].map(p => `<button class="ghost" data-a="winner" data-v="${m.id}" data-p="${p}" data-n="${name(p)}">${name(p)} won</button>`).join('')}</div>` : ''}</div>`).join('') +
-    `<div class="card"><b>Players</b>${entries.map(e => `<div class="row"><span class="grow">${nameLink(e.user_id, e.profiles.username)}<br><span class="mut">ID: ${esc(gameId(e.profiles, c.game) || 'not added')}</span></span>${e.user_id !== user.id ? `<button class="ghost" data-a="dm" data-v="${e.user_id}">Message</button>` : ''}</div>`).join('') || '<p class="mut">No one has registered yet.</p>'}</div>`);
+      <div class="card"><p>${name(m.p1)} <span class="mut">${t('vs')}</span> ${m.round === 1 && !m.p2 ? t('no opponent') : name(m.p2)}</p>
+      ${m.winner ? `<p class="mut">${t('Winner')}: ${name(m.winner)}</p>`
+        : hosting && m.p1 && m.p2 ? `<div class="row">${[m.p1, m.p2].map(p => `<button class="ghost" data-a="winner" data-v="${m.id}" data-p="${p}" data-n="${name(p)}">${t('{name} won', { name: name(p) })}</button>`).join('')}</div>` : ''}</div>`).join('') +
+    `<div class="card"><b>${t('Players')}</b>${entries.map(e => `<div class="row"><span class="grow">${nameLink(e.user_id, e.profiles.username)}<br><span class="mut">ID: ${esc(gameId(e.profiles, c.game) || t('not added'))}</span></span>${e.user_id !== user.id ? `<button class="ghost" data-a="dm" data-v="${e.user_id}">${t('Message')}</button>` : ''}</div>`).join('') || `<p class="mut">${t('No one has registered yet.')}</p>`}</div>`);
 }
 
 // Stories
@@ -289,10 +296,10 @@ function storyAuthors() {
 function storyRow() {
   if (!stories) return '';
   const seen = seenStories();
-  return `<div class="stories"><button class="story add" data-a="newstory"><span>+</span>Add story</button>${storyAuthors().map(id => {
+  return `<div class="stories"><button class="story add" data-a="newstory"><span>+</span>${t('Add story')}</button>${storyAuthors().map(id => {
     const mine = stories.filter(s => s.author === id), name = mine[0].profiles.username;
     const photo = [...mine].reverse().find(s => s.path);
-    return `<button class="story ${mine.every(s => seen.includes(s.id)) ? 'seen' : ''}" data-a="story" data-v="${id}"><span>${photo ? `<img src="${esc(photoUrl(photo.path))}" alt="">` : esc(name[0].toUpperCase())}</span>${id === user.id ? 'Your story' : esc(name)}</button>`;
+    return `<button class="story ${mine.every(s => seen.includes(s.id)) ? 'seen' : ''}" data-a="story" data-v="${id}"><span>${photo ? `<img src="${esc(photoUrl(photo.path))}" alt="">` : esc(name[0].toUpperCase())}</span>${id === user.id ? t('Your story') : esc(name)}</button>`;
   }).join('')}</div>`;
 }
 
@@ -317,11 +324,11 @@ function playStory() {
   markSeen(s.id);
   viewer.className = s.path ? 'paused' : '';
   viewer.innerHTML = `<div class="bars">${set.map((x, k) => `<i class="${k < index ? 'done' : k === index ? 'now' : ''}"><b></b></i>`).join('')}</div>
-    <div class="who"><span class="grow"><b>@${name}</b> <small>${hours ? hours + ' h ago' : 'just now'}</small></span>
-    ${mine ? `<button data-a="delstory" data-v="${s.id}">Delete</button>` : `<button data-a="storyreport" data-v="${s.author}" data-n="${name}" data-about="Story ${s.id}: ">Report or block</button>`}
-    <button data-a="closestory" aria-label="Close">✕</button></div>
-    <div class="slide">${s.path ? `<img src="${esc(photoUrl(s.path))}" alt="Story photo" draggable="false">` : ''}<p class="${s.path ? 'caption' : 'big'}">${esc(s.body)}</p></div>
-    ${mine ? '' : `<form data-f="storyreply" data-to="${s.author}" data-about="${esc(s.body.slice(0, 80))}" data-path="${esc(s.path || '')}"><input name="body" maxlength="800" placeholder="Reply in chat" autocomplete="off" required><button class="btn">Send</button></form>`}`;
+    <div class="who"><span class="grow"><b>@${name}</b> <small>${hours ? t('{n} h ago', { n: hours }) : t('just now')}</small></span>
+    ${mine ? `<button data-a="delstory" data-v="${s.id}">${t('Delete')}</button>` : `<button data-a="storyreport" data-v="${s.author}" data-n="${name}" data-about="Story ${s.id}: ">${t('Report or block')}</button>`}
+    <button data-a="closestory" aria-label="${t('Close')}">✕</button></div>
+    <div class="slide">${s.path ? `<img src="${esc(photoUrl(s.path))}" alt="${t('Story photo')}" draggable="false">` : ''}<p class="${s.path ? 'caption' : 'big'}">${esc(s.body)}</p></div>
+    ${mine ? '' : `<form data-f="storyreply" data-to="${s.author}" data-about="${esc(s.body.slice(0, 80))}" data-path="${esc(s.path || '')}"><input name="body" maxlength="800" placeholder="${t('Reply in chat')}" autocomplete="off" required><button class="btn">${t('Send')}</button></form>`}`;
   // The timer starts only once the photo is on screen.
   const image = viewer.querySelector('.slide img');
   if (image) image.onload = image.onerror = () => resumeStory();
@@ -376,7 +383,7 @@ const APP_URL = location.origin + location.pathname;
 async function share(text, url) {
   if (!navigator.share) return void window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
   try { await navigator.share({ title: 'GamersSpot', text, url }); }
-  catch (e) { if (e.name !== 'AbortError') prompt('Copy this link:', url); }
+  catch (e) { if (e.name !== 'AbortError') prompt(t('Copy this link:'), url); }
 }
 // A shared profile link is remembered, so it still opens after someone signs in or creates an account.
 const shared = new URLSearchParams(location.search).get('u');
@@ -389,7 +396,7 @@ async function openShared() {
   try { link = JSON.parse(localStorage.getItem('openPlayer')); localStorage.removeItem('openPlayer'); } catch {}
   if (!link || Date.now() - link.at > 86400000) return;
   const player = await run(db.from('profiles').select('id').eq('username', link.name).maybeSingle());
-  if (!player) return alert('That player is no longer on GamersSpot.');
+  if (!player) return alert(t('That player is no longer on GamersSpot.'));
   chat = null; actions.profile(player.id);
   await show();
 }
@@ -398,15 +405,15 @@ async function openShared() {
 let online = new Set(), presence = null, typing = null, typedAt = 0;
 const typers = new Map();
 const hidden = () => { try { return localStorage.getItem('hideOnline:' + user.id) === '1'; } catch { return false; } };
-const dot = id => `<span class="dot" data-online="${id}" title="Online"></span>`;
+const dot = id => `<span class="dot" data-online="${id}" title="${t('Online')}"></span>`;
 // Changes only the dots and the line under a chat name, so nothing being typed is lost.
 function paintOnline() {
   document.querySelectorAll('[data-online]').forEach(el => el.classList.toggle('on', online.has(el.dataset.online)));
   const line = $('#sub');
   if (!line || !chat) return;
   const names = typing?.chat === chat.id ? [...typers.keys()] : [];
-  line.textContent = names.length ? (chat.group ? '@' + names.join(', @') + ' ' : '') + 'typing…'
-    : !chat.group && online.has(chat.other) ? 'online' : '';
+  line.textContent = names.length ? (chat.group ? '@' + names.join(', @') + ' ' : '') + t('typing…')
+    : !chat.group && online.has(chat.other) ? t('online') : '';
 }
 function shareStatus() {
   if (!presence?.ready) return;
@@ -463,17 +470,17 @@ async function loadPushKey() {
   pushKey = data?.key || null;
 }
 async function pushCard() {
-  const card = text => `<div class="card"><b>Phone notifications</b>${text}</div>`;
+  const card = text => `<div class="card"><b>${t('Phone notifications')}</b>${text}</div>`;
   if (!pushable) {
     return card(/iPhone|iPad/.test(navigator.userAgent)
-      ? '<p class="mut">On iPhone, first use Share, then Add to Home Screen, and open GamersSpot from there.</p>'
-      : '<p class="mut">This browser cannot show notifications.</p>');
+      ? `<p class="mut">${t('On iPhone, first use Share, then Add to Home Screen, and open GamersSpot from there.')}</p>`
+      : `<p class="mut">${t('This browser cannot show notifications.')}</p>`);
   }
-  if (Notification.permission === 'denied') return card('<p class="mut">Blocked. Allow notifications for this site in your browser or phone settings.</p>');
+  if (Notification.permission === 'denied') return card(`<p class="mut">${t('Blocked. Allow notifications for this site in your browser or phone settings.')}</p>`);
   const sub = await pushSubscription();
-  if (sub && Notification.permission === 'granted') return card('<p class="mut">On for this device ✓</p><button class="ghost" data-a="pushoff">Turn off</button>');
+  if (sub && Notification.permission === 'granted') return card(`<p class="mut">${t('On for this device ✓')}</p><button class="ghost" data-a="pushoff">${t('Turn off')}</button>`);
   loadPushKey().catch(() => {});
-  return card('<p class="mut">Get an alert for new messages and invites, even when the app is closed.</p><button class="btn" data-a="pushon">Turn on</button>');
+  return card(`<p class="mut">${t('Get an alert for new messages and invites, even when the app is closed.')}</p><button class="btn" data-a="pushon">${t('Turn on')}</button>`);
 }
 async function stopPush() {
   const sub = pushable && await pushSubscription();
@@ -489,14 +496,14 @@ async function deleteAccount() {
   try { await stopPush(); } catch {}
   dialog.close();
   await db.auth.signOut({ scope: 'local' });
-  alert('Your account has been deleted.');
+  alert(t('Your account has been deleted.'));
 }
 // Player search and profiles
 const nameLink = (id, username) => `<button class="name" data-a="profile" data-v="${id}">@${esc(username)}</button>`;
 // Only the results are redrawn while typing, so the keyboard stays open.
 function showSearch() {
   if (!$('#results')) {
-    screen('Search players', `<div class="card"><input id="seek" type="search" placeholder="Username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="20" value="${esc(seek)}"></div><div id="results"></div>`);
+    screen(t('Search players'), `<div class="card"><input id="seek" type="search" placeholder="${t('Username')}" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="20" value="${esc(seek)}"></div><div id="results"></div>`);
     if (!seek) $('#seek').focus();
   }
   findPlayers().catch(oops);
@@ -509,7 +516,7 @@ async function findPlayers() {
   const box = $('#results');
   if (number !== searches || !box) return;
   box.innerHTML = list.map(p => `<button class="item" data-a="profile" data-v="${p.id}"><b>@${esc(p.username)}</b>${dot(p.id)}<p class="mut">${esc(p.bio.slice(0, 60))}</p></button>`).join('')
-    || `<p class="card mut">${seek ? 'No player found with that username.' : 'Type part of a username.'}</p>`;
+    || `<p class="card mut">${t(seek ? 'No player found with that username.' : 'Type part of a username.')}</p>`;
   paintOnline();
 }
 async function showPlayer(mine) {
@@ -519,39 +526,39 @@ async function showPlayer(mine) {
   const clips = p && !blocked ? await run(db.from('clips').select('id,game,caption,path').eq('author', viewing).order('created_at', { ascending: false }).limit(12)) : [];
   const fans = p && !blocked ? await run(db.rpc('follow_info', { player: viewing })) : null;
   if (mine !== turn) return;
-  if (!p) return screen('Player', '<p class="card mut">This player is no longer on GamersSpot.</p>');
+  if (!p) return screen(t('Player'), `<p class="card mut">${t('This player is no longer on GamersSpot.')}</p>`);
   const ids = [['eFootball', p.efootball_id], ['PUBG Mobile', p.pubg_id]];
-  const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">Report or block</button>`;
-  if (blocked) return screen('@' + p.username, `<div class="card"><p>You blocked this player.</p><button class="ghost" data-a="unblock" data-v="${p.id}">Unblock</button></div>`);
-  screen('@' + p.username, `<div class="card"><div class="row"><span class="grow mut">${fans.followers} follower${fans.followers === 1 ? '' : 's'} · ${fans.following} following</span>
-      ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${fans.mine ? 'Following ✓' : 'Follow'}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● Online now</p>`}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
-      ${ids.map(([g, id]) => `<div class="row"><span class="grow">${g} ID<br><b>${esc(id || 'not added')}</b></span>
-        ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">Copy</button>` : ''}
-        ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">Invite</button>` : ''}</div>`).join('')}
-      ${own ? '' : `<div class="row"><button class="btn" data-a="dm" data-v="${p.id}">Message</button>${report}</div>`}
-      <button class="ghost" data-a="shareprofile" data-v="${esc(p.username)}">Share profile</button></div>` +
+  const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">${t('Report or block')}</button>`;
+  if (blocked) return screen('@' + p.username, `<div class="card"><p>${t('You blocked this player.')}</p><button class="ghost" data-a="unblock" data-v="${p.id}">${t('Unblock')}</button></div>`);
+  screen('@' + p.username, `<div class="card"><div class="row"><span class="grow mut">${t(fans.followers === 1 ? '{n} follower' : '{n} followers', { n: fans.followers })} · ${t('{n} following', { n: fans.following })}</span>
+      ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${t(fans.mine ? 'Following ✓' : 'Follow')}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● ${t('Online now')}</p>`}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
+      ${ids.map(([g, id]) => `<div class="row"><span class="grow">${t('{game} ID', { game: g })}<br><b>${esc(id || t('not added'))}</b></span>
+        ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">${t('Copy')}</button>` : ''}
+        ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">${t('Invite')}</button>` : ''}</div>`).join('')}
+      ${own ? '' : `<div class="row"><button class="btn" data-a="dm" data-v="${p.id}">${t('Message')}</button>${report}</div>`}
+      <button class="ghost" data-a="shareprofile" data-v="${esc(p.username)}">${t('Share profile')}</button></div>` +
     (clips.map(c => `<article class="card"><video class="clip" controls playsinline preload="metadata" src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}#t=0.1"></video>
-      <p class="wrap"><b>${esc(c.game)}</b> ${esc(c.caption)}</p></article>`).join('') || '<p class="card mut">No reels yet.</p>'));
+      <p class="wrap"><b>${esc(c.game)}</b> ${esc(c.caption)}</p></article>`).join('') || `<p class="card mut">${t('No reels yet.')}</p>`));
 }
 
 // Moderation. The database checks that the caller is an admin, so hiding the button is not the protection.
 async function showModeration(mine) {
   const { reports, banned } = await run(db.rpc('mod_overview'));
   if (mine !== turn) return;
-  screen('Moderation', (reports.map(r => `<article class="card"><p><b>@${esc(r.reporter_name)}</b> reported <b>@${esc(r.reported_name)}</b>${r.banned ? ' (suspended)' : ''}</p>
-      <p class="wrap">${esc(r.reason)}</p><p class="mut">${new Date(r.created_at).toLocaleString()}</p>
-      <div class="row"><button class="btn" data-a="modview" data-v="${r.reported}" data-n="${esc(r.reported_name)}">See their content</button>
-      ${r.banned ? '' : `<button class="ghost" data-a="modban" data-v="${r.reported}" data-n="${esc(r.reported_name)}">Suspend</button>`}
-      <button class="ghost" data-a="moddismiss" data-v="${r.id}">Done</button></div></article>`).join('') || '<p class="card mut">No reports waiting.</p>') +
-    (banned.length ? `<div class="card"><b>Suspended players</b>${banned.map(p => `<div class="row"><span class="grow">@${esc(p.username)}</span><button class="ghost" data-a="modunban" data-v="${p.id}">Lift</button></div>`).join('')}</div>` : ''));
+  screen(t('Moderation'), (reports.map(r => `<article class="card"><p><b>@${esc(r.reporter_name)}</b> ${t('reported')} <b>@${esc(r.reported_name)}</b>${r.banned ? ` (${t('suspended')})` : ''}</p>
+      <p class="wrap">${esc(r.reason)}</p><p class="mut">${new Date(r.created_at).toLocaleString(locale())}</p>
+      <div class="row"><button class="btn" data-a="modview" data-v="${r.reported}" data-n="${esc(r.reported_name)}">${t('See their content')}</button>
+      ${r.banned ? '' : `<button class="ghost" data-a="modban" data-v="${r.reported}" data-n="${esc(r.reported_name)}">${t('Suspend')}</button>`}
+      <button class="ghost" data-a="moddismiss" data-v="${r.id}">${t('Done')}</button></div></article>`).join('') || `<p class="card mut">${t('No reports waiting.')}</p>`) +
+    (banned.length ? `<div class="card"><b>${t('Suspended players')}</b>${banned.map(p => `<div class="row"><span class="grow">@${esc(p.username)}</span><button class="ghost" data-a="modunban" data-v="${p.id}">${t('Lift')}</button></div>`).join('')}</div>` : ''));
 }
 const BUCKET = { reel: 'clips', story: 'stories' };
 async function showPlayerContent(player, name) {
   const items = await run(db.rpc('mod_content', { player }));
-  openDialog(`<b>Shared by @${esc(name)}</b>${items.map(i => `<div class="comment"><span class="grow"><b>${i.kind}</b> ${esc(i.text || '')}
-      ${i.path ? `<a href="${esc(db.storage.from(BUCKET[i.kind]).getPublicUrl(i.path).data.publicUrl)}" target="_blank" rel="noopener">${i.kind === 'reel' ? 'Watch' : 'See photo'}</a>` : ''}</span>
-      <button class="link" data-a="moddelete" data-v="${i.id}" data-kind="${i.kind}" data-path="${esc(i.path || '')}" data-player="${player}" data-n="${esc(name)}">Delete</button></div>`).join('')
-      || '<p class="mut">Nothing shared.</p>'}<button type="button" class="ghost" data-a="close">Close</button>`);
+  openDialog(`<b>${t('Shared by @{name}', { name: esc(name) })}</b>${items.map(i => `<div class="comment"><span class="grow"><b>${t(i.kind)}</b> ${esc(i.text || '')}
+      ${i.path ? `<a href="${esc(db.storage.from(BUCKET[i.kind]).getPublicUrl(i.path).data.publicUrl)}" target="_blank" rel="noopener">${t(i.kind === 'reel' ? 'Watch' : 'See photo')}</a>` : ''}</span>
+      <button class="link" data-a="moddelete" data-v="${i.id}" data-kind="${i.kind}" data-path="${esc(i.path || '')}" data-player="${player}" data-n="${esc(name)}">${t('Delete')}</button></div>`).join('')
+      || `<p class="mut">${t('Nothing shared.')}</p>`}<button type="button" class="ghost" data-a="close">${t('Close')}</button>`);
 }
 // Files are removed before the rows, so a failure can simply be tried again.
 async function removeFiles(player) {
@@ -584,7 +591,7 @@ function seeReels(latest) {
 function paintBadges() {
   const bell = $('.bell'), reels = $('#nav [data-v=reels]');
   if (bell) bell.innerHTML = '🔔' + badge(unread);
-  if (reels) reels.innerHTML = '🎬 Reels' + badge(newReels);
+  if (reels) reels.innerHTML = `<i>🎬</i>${t('Reels')}` + badge(newReels);
 }
 // Updates only the badges, so a playing reel or half-typed text is left alone.
 async function refreshCounts() {
@@ -620,36 +627,46 @@ async function showAlerts(mine) {
   // Offer notifications here too, until the player has answered.
   const offer = pushable && Notification.permission === 'default' ? await pushCard() : '';
   if (mine !== turn) return;
-  screen('Notifications', offer + (newReels ? `<div class="card new"><p>New reels to watch</p><button class="btn" data-a="tab" data-v="reels">Watch</button></div>` : '') +
+  screen(t('Notifications'), offer + (newReels ? `<div class="card new"><p>${t('New reels to watch')}</p><button class="btn" data-a="tab" data-v="reels">${t('Watch')}</button></div>` : '') +
     (notes.map(n => {
       const request = requests.find(r => String(r.id) === n.ref), name = esc(n.profiles.username);
-      const go = FOLLOWING.includes(n.type) ? `<button class="btn" data-a="profile" data-v="${n.actor}">View profile</button>`
-        : n.type === 'report' ? '<button class="btn" data-a="tab" data-v="mod">Open moderation</button>'
-        : n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">Open chat</button>`
-        : n.type === 'like' || n.type === 'comment' ? `<button class="btn" data-a="openreel" data-v="${esc(n.ref)}">See reel</button>`
-        : n.type === 'tournament' ? `<button class="btn" data-a="opencup" data-v="${esc(n.ref)}">View tournament</button>`
-        : n.type === 'accepted' ? `<button class="btn" data-a="dm" data-v="${n.actor}">Message</button>`
-        : request?.status === 'pending' ? `<button class="btn" data-a="answer" data-v="${n.ref}" data-s="accepted" data-from="${n.actor}">Accept</button><button class="ghost" data-a="answer" data-v="${n.ref}" data-s="declined">Decline</button>`
-        : `<span class="mut">${esc(request?.status || '')}</span>`;
-      return `<article class="card ${n.read ? '' : 'new'}"><p><b>@${name}</b> ${TEXT[n.type]}${request ? ' · ' + esc(request.game) : ''}</p><p class="mut">${new Date(n.created_at).toLocaleString()}</p><div class="row">${go}</div></article>`;
-    }).join('') || '<p class="card mut">Nothing yet.</p>'));
+      const go = FOLLOWING.includes(n.type) ? `<button class="btn" data-a="profile" data-v="${n.actor}">${t('View profile')}</button>`
+        : n.type === 'report' ? `<button class="btn" data-a="tab" data-v="mod">${t('Open moderation')}</button>`
+        : n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">${t('Open chat')}</button>`
+        : n.type === 'like' || n.type === 'comment' ? `<button class="btn" data-a="openreel" data-v="${esc(n.ref)}">${t('See reel')}</button>`
+        : n.type === 'tournament' ? `<button class="btn" data-a="opencup" data-v="${esc(n.ref)}">${t('View tournament')}</button>`
+        : n.type === 'accepted' ? `<button class="btn" data-a="dm" data-v="${n.actor}">${t('Message')}</button>`
+        : request?.status === 'pending' ? `<button class="btn" data-a="answer" data-v="${n.ref}" data-s="accepted" data-from="${n.actor}">${t('Accept')}</button><button class="ghost" data-a="answer" data-v="${n.ref}" data-s="declined">${t('Decline')}</button>`
+        : `<span class="mut">${esc(t(request?.status || ''))}</span>`;
+      return `<article class="card ${n.read ? '' : 'new'}"><p><b>@${name}</b> ${t(TEXT[n.type])}${request ? ' · ' + esc(request.game) : ''}</p><p class="mut">${new Date(n.created_at).toLocaleString(locale())}</p><div class="row">${go}</div></article>`;
+    }).join('') || `<p class="card mut">${t('Nothing yet.')}</p>`));
   await markRead(q => q.lte('id', Math.max(0, ...notes.map(n => n.id))));
 }
 
 const actions = {
+  lang() {
+    lang = lang === 'sw' ? 'en' : 'sw';
+    saveLanguage();
+    if (user) return;
+    // The sign-in screen is rebuilt, so keep what was already typed.
+    const typed = [...document.querySelectorAll('[data-f=auth] input')].map(i => [i.name, i.value, i.checked]);
+    authScreen();
+    for (const [name, value, checked] of typed) Object.assign($(`[data-f=auth] [name=${name}]`), name === 'agree' ? { checked } : { value });
+    return false;
+  },
   eye(v, el) {
     const input = el.parentElement.querySelector('input'), show = input.type === 'password';
     input.type = show ? 'text' : 'password';
     el.setAttribute('aria-pressed', show);
-    el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    el.setAttribute('aria-label', t(show ? 'Hide password' : 'Show password'));
     return false;
   },
   newstory() {
-    openDialog(`<form data-f="story"><b>Add to your story</b>
-      <textarea name="body" maxlength="200" placeholder="What's your status?"></textarea>
-      <label class="mut">Photo (optional)<input type="file" name="photo" accept="image/*"></label>
-      <p class="mut">Disappears from the app after 24 hours.</p>
-      <button class="btn">Post</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+    openDialog(`<form data-f="story"><b>${t('Add to your story')}</b>
+      <textarea name="body" maxlength="200" placeholder="${t("What's your status?")}"></textarea>
+      <label class="mut">${t('Photo (optional)')}<input type="file" name="photo" accept="image/*"></label>
+      <p class="mut">${t('Disappears from the app after 24 hours.')}</p>
+      <button class="btn">${t('Post')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
   story(v) { openStories(v); return false; },
@@ -657,7 +674,7 @@ const actions = {
   async storyreport(v, el) { viewer.close(); return actions.player(v, el); },
   async delstory(v) {
     pauseStory();
-    if (!confirm('Delete this story?')) { resumeStory(); return false; }
+    if (!confirm(t('Delete this story?'))) { resumeStory(); return false; }
     const item = stories.find(s => String(s.id) === v);
     if (item.path) await run(db.storage.from('stories').remove([item.path]));
     await run(db.from('stories').delete().eq('id', v));
@@ -666,32 +683,32 @@ const actions = {
   },
   opencup(v) { tab = 'events'; cup = v; },
   host() {
-    openDialog(`<form data-f="cup"><b>Host a tournament</b>
-      <input name="name" minlength="3" maxlength="60" placeholder="Tournament name" required>
-      <select name="game" aria-label="Game">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
-      <label class="mut">Date and time<input type="datetime-local" name="starts_at" required></label>
-      <label class="mut">Maximum players<input type="number" name="max_players" min="2" max="64" value="8" required></label>
-      <textarea name="details" maxlength="300" placeholder="Match rules, how long players have, how to report scores"></textarea>
-      <p class="mut">Knockout format. Free entry only, with no betting or cash prizes.</p>
-      <button class="btn">Create</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+    openDialog(`<form data-f="cup"><b>${t('Host a tournament')}</b>
+      <input name="name" minlength="3" maxlength="60" placeholder="${t('Tournament name')}" required>
+      <select name="game" aria-label="${t('Game')}">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
+      <label class="mut">${t('Date and time')}<input type="datetime-local" name="starts_at" required></label>
+      <label class="mut">${t('Maximum players')}<input type="number" name="max_players" min="2" max="64" value="8" required></label>
+      <textarea name="details" maxlength="300" placeholder="${t('Match rules, how long players have, how to report scores')}"></textarea>
+      <p class="mut">${t('Knockout format. Free entry only, with no betting or cash prizes.')}</p>
+      <button class="btn">${t('Create')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
   async joincup() { await run(db.rpc('join_tournament', { t: cup })); },
   async leavecup() { await run(db.from('tournament_entries').delete().match({ tournament_id: cup, user_id: user.id })); },
-  async startcup() { if (!confirm('Close registration and draw the matches?')) return false; await run(db.rpc('start_tournament', { t: cup })); },
-  async winner(v, el) { if (!confirm(`Record ${el.dataset.n} as the winner? This cannot be undone.`)) return false; await run(db.rpc('set_winner', { match: v, player: el.dataset.p })); },
-  async delcup() { if (!confirm('Delete this tournament for everyone?')) return false; await run(db.from('tournaments').delete().eq('id', cup)); cup = null; },
+  async startcup() { if (!confirm(t('Close registration and draw the matches?'))) return false; await run(db.rpc('start_tournament', { t: cup })); },
+  async winner(v, el) { if (!confirm(t('Record {name} as the winner? This cannot be undone.', { name: el.dataset.n }))) return false; await run(db.rpc('set_winner', { match: v, player: el.dataset.p })); },
+  async delcup() { if (!confirm(t('Delete this tournament for everyone?'))) return false; await run(db.from('tournaments').delete().eq('id', cup)); cup = null; },
   async forgot() {
     const email = $('[name=email]').value.trim();
-    if (!email) { alert('Type your email in the box first, then tap Forgot password.'); return false; }
+    if (!email) { alert(t('Type your email in the box first, then tap Forgot password.')); return false; }
     await run(db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
-    alert('If that email has an account, a reset link is on its way. Check your spam folder too.');
+    alert(t('If that email has an account, a reset link is on its way. Check your spam folder too.'));
     return false;
   },
   async invite(v, el) {
     const { error } = await db.from('play_requests').insert({ receiver: v, game: el.dataset.g });
     if (error && error.code !== '23505') throw error;
-    alert(error ? 'You already have an invite waiting with this player.' : 'Invite sent.');
+    alert(t(error ? 'You already have an invite waiting with this player.' : 'Invite sent.'));
     return false;
   },
   async answer(v, el) {
@@ -718,7 +735,7 @@ const actions = {
   search() { trail.push(tab); tab = 'search'; seek = ''; },
   profile(v) { trail.push(tab); viewing = v; tab = 'player'; },
   async copy(v, el) {
-    try { await navigator.clipboard.writeText(v); el.textContent = 'Copied ✓'; } catch { prompt('Copy the ID:', v); }
+    try { await navigator.clipboard.writeText(v); el.textContent = t('Copied ✓'); } catch { prompt(t('Copy the ID:'), v); }
     return false;
   },
   open: (v, el) => { chat = { id: v, name: el.dataset.n, group: el.dataset.g === 'true', other: el.dataset.o }; },
@@ -727,21 +744,21 @@ const actions = {
     const p = await run(db.from('profiles').select('username').eq('id', v).single());
     chat = { id, name: '@' + p.username, group: false, other: v };
   },
-  async delpost(v) { if (!confirm('Delete this post?')) return false; await run(db.from('posts').delete().eq('id', v)); },
-  async leave() { if (!confirm('Leave this squad?')) return false; await run(db.from('chat_members').delete().match({ chat_id: chat.id, user_id: user.id })); chat = null; },
+  async delpost(v) { if (!confirm(t('Delete this post?'))) return false; await run(db.from('posts').delete().eq('id', v)); },
+  async leave() { if (!confirm(t('Leave this squad?'))) return false; await run(db.from('chat_members').delete().match({ chat_id: chat.id, user_id: user.id })); chat = null; },
   async player(v, el) {
-    const reason = prompt(`Report @${el.dataset.n}? Say what happened, or leave empty to skip.`);
+    const reason = prompt(t('Report @{name}? Say what happened, or leave empty to skip.', { name: el.dataset.n }));
     if (reason === null) return false;
     if (reason.trim()) await run(db.from('reports').insert({ reported: v, reason: ((el.dataset.about || '') + reason.trim()).slice(0, 500) }));
-    if (confirm(`Also block @${el.dataset.n}?`)) { await run(db.from('blocks').insert({ blocked: v })); chat = null; }
+    if (confirm(t('Also block @{name}?', { name: el.dataset.n }))) { await run(db.from('blocks').insert({ blocked: v })); chat = null; }
   },
   upload() {
-    openDialog(`<form data-f="clip"><b>Share a highlight</b>
+    openDialog(`<form data-f="clip"><b>${t('Share a highlight')}</b>
       <input type="file" name="video" accept="video/mp4,video/webm" required>
-      <select name="game" aria-label="Game">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
-      <input name="caption" maxlength="150" placeholder="Caption">
-      <p class="mut">MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.</p>
-      <button class="btn">Upload</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+      <select name="game" aria-label="${t('Game')}">${GAMES.map(g => `<option>${g}</option>`).join('')}</select>
+      <input name="caption" maxlength="150" placeholder="${t('Caption')}">
+      <p class="mut">${t("MP4 or WebM, up to 20 MB (a short clip). Anyone with the video's link can watch it.")}</p>
+      <button class="btn">${t('Upload')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
   close() { dialog.close(); return false; },
@@ -754,21 +771,21 @@ const actions = {
     if (error && error.code !== '23505') throw error;
   },
   async shareapp() {
-    await share('Join me on GamersSpot to find eFootball and PUBG players:', APP_URL);
+    await share(t('Join me on GamersSpot to find eFootball and PUBG players:'), APP_URL);
     return false;
   },
   async shareprofile(v) {
-    await share(v === me.username ? 'Find me on GamersSpot:' : `Check out @${v} on GamersSpot:`, APP_URL + '?u=' + v);
+    await share(v === me.username ? t('Find me on GamersSpot:') : t('Check out @{name} on GamersSpot:', { name: v }), APP_URL + '?u=' + v);
     return false;
   },
   async delmsg(v, el) {
-    if (!confirm('Delete this message for everyone in the chat?')) return false;
+    if (!confirm(t('Delete this message for everyone in the chat?'))) return false;
     // The photo goes first, so it is never left stored without its message.
     if (el.dataset.path) await run(db.storage.from('chat').remove([el.dataset.path]));
     await run(db.from('messages').delete().eq('id', v));
   },
   photo(v) {
-    openDialog(`<img class="full" src="${esc(links.get(v)?.url || '')}" alt="Photo"><button type="button" class="ghost" data-a="close">Close</button>`);
+    openDialog(`<img class="full" src="${esc(links.get(v)?.url || '')}" alt="${t('Photo')}"><button type="button" class="ghost" data-a="close">${t('Close')}</button>`);
     return false;
   },
   sound(v, el) {
@@ -791,7 +808,7 @@ const actions = {
   async comments(v) { await showComments(v); return false; },
   async delcomment(v, el) { await run(db.from('clip_comments').delete().eq('id', v)); await showComments(el.dataset.clip); return false; },
   async delclip(v, el) {
-    if (!confirm('Delete this clip?')) return false;
+    if (!confirm(t('Delete this clip?'))) return false;
     await run(db.from('clips').delete().eq('id', v));
     await run(db.storage.from('clips').remove([el.dataset.path]));
   },
@@ -810,24 +827,24 @@ const actions = {
   async modview(v, el) { await showPlayerContent(v, el.dataset.n); return false; },
   async moddelete(v, el) {
     const { kind, path, player, n } = el.dataset;
-    if (!confirm(`Delete this ${kind}?`)) return false;
+    if (!confirm(t('Delete this {kind}?', { kind: t(kind) }))) return false;
     if (path) await run(db.storage.from(BUCKET[kind]).remove([path]));
     await run(db.rpc('mod_delete', { kind, item: Number(v), player }));
     await showPlayerContent(player, n);
     return false;
   },
   async modban(v, el) {
-    if (!confirm(`Suspend @${el.dataset.n}? Their posts, reels, stories and comments will be deleted.`)) return false;
+    if (!confirm(t('Suspend @{name}? Their posts, reels, stories and comments will be deleted.', { name: el.dataset.n }))) return false;
     await removeFiles(v);
     await run(db.rpc('mod_ban', { player: v }));
   },
   async modunban(v) { await run(db.rpc('mod_unban', { player: v })); },
   async moddismiss(v) { await run(db.rpc('mod_dismiss', { report: Number(v) })); },
   askdelete() {
-    openDialog(`<form data-f="delete"><b>Delete your account?</b>
-      <p class="mut">This permanently removes your profile, posts, reels, stories, messages, one-to-one chats and tournaments you host. It cannot be undone.</p>
+    openDialog(`<form data-f="delete"><b>${t('Delete your account?')}</b>
+      <p class="mut">${t('This permanently removes your profile, posts, reels, stories, messages, one-to-one chats and tournaments you host. It cannot be undone.')}</p>
       ${passwordField('Enter your password to confirm', 'current-password')}
-      <button class="btn">Delete my account</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+      <button class="btn">${t('Delete my account')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
   async signout() {
@@ -847,9 +864,9 @@ document.addEventListener('change', e => {
   picked = { file: e.target.files[0], chat: chat.id };
   e.target.value = '';
   const preview = URL.createObjectURL(picked.file);
-  openDialog(`<form data-f="photo"><b>Send this photo?</b><img class="full" src="${preview}" alt="Chosen photo">
-    <input name="caption" maxlength="300" placeholder="Add a caption (optional)" autocomplete="off">
-    <button class="btn">Send</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+  openDialog(`<form data-f="photo"><b>${t('Send this photo?')}</b><img class="full" src="${preview}" alt="${t('Chosen photo')}">
+    <input name="caption" maxlength="300" placeholder="${t('Add a caption (optional)')}" autocomplete="off">
+    <button class="btn">${t('Send')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
 });
 document.addEventListener('change', e => {
   if (e.target.id !== 'showonline') return;
@@ -880,7 +897,7 @@ document.addEventListener('submit', async e => {
       const cred = { email: f.email, password: f.password };
       if (button.value === 'up') {
         const data = await run(db.auth.signUp(cred));
-        if (!data.session) alert('Check your email to confirm your account, then sign in.');
+        if (!data.session) alert(t('Check your email to confirm your account, then sign in.'));
       } else await run(db.auth.signInWithPassword(cred));
       return;
     }
@@ -894,14 +911,14 @@ document.addEventListener('submit', async e => {
       await run(db.auth.updateUser({ password: f.password }));
       recovering = false;
       history.replaceState(null, '', location.pathname);
-      alert('Password changed.');
+      alert(t('Password changed.'));
     }
     if (form.dataset.f === 'profile') {
       const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
       const isNew = !me;
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
       if (isNew) { startPresence(); await show(); await openShared(); return; }
-      alert('Profile saved ✓');
+      alert(t('Profile saved ✓'));
     }
     if (form.dataset.f === 'post') {
       await run(db.from('posts').insert({ game: postGame, body: f.body.trim() }));
@@ -922,7 +939,7 @@ document.addEventListener('submit', async e => {
       const file = f.video;
       if (!['video/mp4', 'video/webm'].includes(file.type)) throw new Error('Choose an MP4 or WebM video.');
       if (file.size > 20 * 1024 * 1024) throw new Error('That video is over 20 MB. Trim it or lower the quality.');
-      if (button) button.textContent = 'Uploading…';
+      if (button) button.textContent = t('Uploading…');
       const path = `${user.id}/${Date.now()}.${file.type === 'video/webm' ? 'webm' : 'mp4'}`;
       await run(db.storage.from('clips').upload(path, file, { contentType: file.type, cacheControl: '31536000' }));
       try { await run(db.from('clips').insert({ game: f.game, caption: f.caption.trim(), path })); }
@@ -950,14 +967,14 @@ document.addEventListener('submit', async e => {
     if (form.dataset.f === 'storyreply') {
       const id = await run(db.rpc('create_dm', { other: form.dataset.to }));
       const { about, path } = form.dataset;
-      const message = { chat_id: id, body: `↩ Story reply${about ? ` to "${about}"` : ''}: ${f.body.trim()}` };
+      const message = { chat_id: id, body: `↩ ${about ? t('Story reply to "{about}"', { about }) : t('Story reply')}: ${f.body.trim()}` };
       if (path) message.story_path = path;
       await run(db.from('messages').insert(message));
       viewer.close();
-      alert('Reply sent. You will find it in Chats.');
+      alert(t('Reply sent. You will find it in Chats.'));
     }
     if (form.dataset.f === 'photo') {
-      if (button) button.textContent = 'Sending…';
+      if (button) button.textContent = t('Sending…');
       const path = `${user.id}/${picked.chat}/${Date.now()}.jpg`;
       await run(db.storage.from('chat').upload(path, await shrink(picked.file), { contentType: 'image/jpeg' }));
       const { error } = await db.from('messages').insert({ chat_id: picked.chat, body: f.caption.trim() || PHOTO, photo_path: path });
@@ -973,7 +990,7 @@ document.addEventListener('submit', async e => {
   } catch (err) {
     oops(err.code === '23505' ? { message: 'That username is taken.' } : err);
   } finally {
-    if (button) { button.disabled = false; if (button.textContent === 'Uploading…') button.textContent = 'Upload'; if (button.textContent === 'Sending…') button.textContent = 'Send'; }
+    if (button) { button.disabled = false; if (button.textContent === t('Uploading…')) button.textContent = t('Upload'); if (button.textContent === t('Sending…')) button.textContent = t('Send'); }
   }
 });
 
@@ -1028,7 +1045,7 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
   screen('GamersSpot', `<p class="card">${window.supabase ? 'Add your Supabase URL and publishable key to config.js.' : 'Could not load. Check your internet connection and reload.'}</p>`, { nav: false });
 } else {
   db = window.supabase.createClient(CONFIG.url, CONFIG.key);
-  if (location.hash.includes('error_code=')) alert('That email link has expired or was already used. Ask for a new one.');
+  if (location.hash.includes('error_code=')) alert(t('That email link has expired or was already used. Ask for a new one.'));
   authScreen();
   // setTimeout avoids calling Supabase from inside its own auth callback.
   db.auth.onAuthStateChange((event, session) => {
