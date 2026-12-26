@@ -14,6 +14,9 @@ Accounts, player profiles with game IDs, "looking for players" posts, live one-t
 ## Phone notifications
 Run `push.sql`, create an Edge Function named `push` from `push-function.txt` with Verify JWT off, and add the `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` secrets. Never commit the private key.
 
+## Account deletion
+Run `delete-account.sql` once, after `push.sql`.
+
 ## Put it online
 Upload the folder to any static host with HTTPS (Netlify, Vercel, Cloudflare Pages or GitHub Pages).
 Then set that address as the Site URL in the Authentication settings.

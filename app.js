@@ -94,7 +94,7 @@ async function show() {
     if (mine !== turn) return;
     screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
-      '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button></div>');
+      '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button><button class="link" data-a="askdelete">Delete my account</button></div>');
   }
 }
 const others = c => c.chat_members.filter(m => m.user_id !== user.id);
@@ -361,6 +361,21 @@ async function stopPush() {
   await db.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
   await sub.unsubscribe();
 }
+// Videos and photos are removed first, then the database removes everything else.
+async function deleteAccount() {
+  for (const bucket of ['clips', 'stories']) {
+    for (let round = 0; round < 20; round++) {
+      const files = await run(db.storage.from(bucket).list(user.id, { limit: 100 }));
+      if (!files.length) break;
+      await run(db.storage.from(bucket).remove(files.map(file => `${user.id}/${file.name}`)));
+    }
+  }
+  await run(db.rpc('delete_my_account'));
+  try { await stopPush(); } catch {}
+  dialog.close();
+  await db.auth.signOut({ scope: 'local' });
+  alert('Your account has been deleted.');
+}
 // Where a tapped notification leads.
 async function openNote({ type, ref }) {
   if (!user || !me) return;
@@ -564,6 +579,13 @@ const actions = {
     await savePush(await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
   },
   async pushoff() { await stopPush(); },
+  askdelete() {
+    openDialog(`<form data-f="delete"><b>Delete your account?</b>
+      <p class="mut">This permanently removes your profile, posts, reels, stories, messages, one-to-one chats and tournaments you host. It cannot be undone.</p>
+      ${passwordField('Enter your password to confirm', 'current-password')}
+      <button class="btn">Delete my account</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
+    return false;
+  },
   async signout() {
     // So this phone stops getting the signed-out player's alerts.
     try { await stopPush(); } catch {}
@@ -593,6 +615,12 @@ document.addEventListener('submit', async e => {
         const data = await run(db.auth.signUp(cred));
         if (!data.session) alert('Check your email to confirm your account, then sign in.');
       } else await run(db.auth.signInWithPassword(cred));
+      return;
+    }
+    if (form.dataset.f === 'delete') {
+      const { error } = await db.auth.signInWithPassword({ email: user.email, password: f.password });
+      if (error) throw new Error('That password is not right.');
+      await deleteAccount();
       return;
     }
     if (form.dataset.f === 'newpass') {
