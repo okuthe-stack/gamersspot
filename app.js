@@ -13,10 +13,11 @@ const badge = n => n ? `<span class="count">${n > 9 ? '9+' : n}</span>` : '';
 async function run(query) { const { data, error } = await query; if (error) throw error; return data; }
 const oops = e => alert(e.message || 'Something went wrong. Check your connection.');
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
-  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' ? '<button class="ghost" data-a="back" aria-label="Back">‹</button>' : ''}<h1>${esc(title)}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="Notifications">🔔${badge(unread)}</button>` : ''}`;
+  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' ? '<button class="ghost" data-a="back" aria-label="Back">‹</button>' : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="Notifications">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
   $('#bar').innerHTML = bar;
   $('#nav').innerHTML = nav ? [['find','🎮 Find'],['reels','🎬 Reels'],['events','🏆 Events'],['chats','💬 Chats'],['me','👤 Me']].map(([k,l]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}">${l}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
+  paintOnline();
 };
 
 // Password box with a button that shows or hides what is typed.
@@ -96,14 +97,14 @@ async function show() {
     chats.sort((a, b) => latest(b).localeCompare(latest(a)));
     screen('Chats', `<form class="card" data-f="squad"><b>New squad</b><input name="name" maxlength="40" placeholder="Squad name" required>
       <input name="players" placeholder="Usernames, separated by commas" autocapitalize="none" required><button class="btn">Create squad</button></form>` +
-      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}"><b>${esc(title(c))}</b><p class="mut">${esc(c.messages[0]?.body.slice(0, 60) || 'No messages yet')}</p></button>`).join('')
+      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}"><b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(c.messages[0]?.body.slice(0, 60) || 'No messages yet')}</p></button>`).join('')
         || '<p class="card mut">No chats yet. Message someone from Find.</p>'));
   } else {
     const blocked = await run(db.from('blocks').select('blocked'));
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
+    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> Show when I am online or typing</label></div>` + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
       '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button><button class="link" data-a="askdelete">Delete my account</button></div>');
   }
@@ -164,6 +165,7 @@ async function showChat(mine) {
     bar: '<form class="composer" data-f="msg"><label class="ghost attach" aria-label="Send a photo">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="Message" autocomplete="off" required><button class="btn">Send</button></form>'
   });
   $('#text').value = draft;
+  listenTyping(chat.id);
   $('#main').scrollTop = $('#main').scrollHeight;
 }
 
@@ -366,6 +368,57 @@ async function shrink(file) {
   return new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error('Could not read that photo')), 'image/jpeg', 0.8));
 }
 
+// Online and typing status. Both use private live channels, and nothing is saved.
+let online = new Set(), presence = null, typing = null, typedAt = 0;
+const typers = new Map();
+const hidden = () => { try { return localStorage.getItem('hideOnline:' + user.id) === '1'; } catch { return false; } };
+const dot = id => `<span class="dot" data-online="${id}" title="Online"></span>`;
+// Changes only the dots and the line under a chat name, so nothing being typed is lost.
+function paintOnline() {
+  document.querySelectorAll('[data-online]').forEach(el => el.classList.toggle('on', online.has(el.dataset.online)));
+  const line = $('#sub');
+  if (!line || !chat) return;
+  const names = typing?.chat === chat.id ? [...typers.keys()] : [];
+  line.textContent = names.length ? (chat.group ? '@' + names.join(', @') + ' ' : '') + 'typing…'
+    : !chat.group && online.has(chat.other) ? 'online' : '';
+}
+function shareStatus() {
+  if (!presence?.ready) return;
+  if (document.hidden || hidden()) presence.channel.untrack(); else presence.channel.track({});
+}
+function startPresence() {
+  if (presence || !me || status.banned) return;
+  const room = { ready: false, channel: db.channel('online', { config: { private: true, presence: { key: user.id } } }) };
+  presence = room;
+  room.channel.on('presence', { event: 'sync' }, () => { online = new Set(Object.keys(room.channel.presenceState())); paintOnline(); })
+    .subscribe(state => { room.ready = state === 'SUBSCRIBED'; shareStatus(); });
+}
+function forget() { typers.forEach(clearTimeout); typers.clear(); }
+// The chat's channel is kept until another chat is opened.
+function listenTyping(id) {
+  if (typing?.chat === id) return paintOnline();
+  if (typing) db.removeChannel(typing.channel);
+  forget();
+  const room = { chat: id, ready: false, channel: db.channel('chat:' + id, { config: { private: true } }) };
+  typing = room;
+  room.channel.on('broadcast', { event: 'typing' }, ({ payload }) => {
+    const name = String(payload?.name || '').slice(0, 20);
+    if (typing !== room || !name) return;
+    clearTimeout(typers.get(name));
+    typers.set(name, setTimeout(() => { typers.delete(name); paintOnline(); }, 4000));
+    paintOnline();
+  }).subscribe(state => { room.ready = state === 'SUBSCRIBED'; });
+}
+function sayTyping() {
+  if (!chat || typing?.chat !== chat.id || !typing.ready || hidden() || Date.now() - typedAt < 2000) return;
+  typedAt = Date.now();
+  typing.channel.send({ type: 'broadcast', event: 'typing', payload: { name: me.username } });
+}
+function stopStatus() {
+  for (const room of [presence, typing]) if (room) db.removeChannel(room.channel);
+  presence = typing = null; online = new Set(); forget();
+}
+
 // Phone notifications
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let pushKey = null;
@@ -429,8 +482,9 @@ async function findPlayers() {
   if (seek) list = await run(db.from('profiles').select('id,username,bio').ilike('username', `%${seek.replace(/_/g, '\\_')}%`).neq('id', user.id).order('username').limit(20));
   const box = $('#results');
   if (number !== searches || !box) return;
-  box.innerHTML = list.map(p => `<button class="item" data-a="profile" data-v="${p.id}"><b>@${esc(p.username)}</b><p class="mut">${esc(p.bio.slice(0, 60))}</p></button>`).join('')
+  box.innerHTML = list.map(p => `<button class="item" data-a="profile" data-v="${p.id}"><b>@${esc(p.username)}</b>${dot(p.id)}<p class="mut">${esc(p.bio.slice(0, 60))}</p></button>`).join('')
     || `<p class="card mut">${seek ? 'No player found with that username.' : 'Type part of a username.'}</p>`;
+  paintOnline();
 }
 async function showPlayer(mine) {
   const p = await run(db.from('profiles').select('id,username,bio,efootball_id,pubg_id').eq('id', viewing).maybeSingle());
@@ -442,7 +496,7 @@ async function showPlayer(mine) {
   const ids = [['eFootball', p.efootball_id], ['PUBG Mobile', p.pubg_id]];
   const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">Report or block</button>`;
   if (blocked) return screen('@' + p.username, `<div class="card"><p>You blocked this player.</p><button class="ghost" data-a="unblock" data-v="${p.id}">Unblock</button></div>`);
-  screen('@' + p.username, `<div class="card">${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
+  screen('@' + p.username, `<div class="card">${own ? '' : `<p class="mut here" data-online="${p.id}">● Online now</p>`}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
       ${ids.map(([g, id]) => `<div class="row"><span class="grow">${g} ID<br><b>${esc(id || 'not added')}</b></span>
         ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">Copy</button>` : ''}
         ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">Invite</button>` : ''}</div>`).join('')}
@@ -749,11 +803,17 @@ document.addEventListener('change', e => {
     <input name="caption" maxlength="300" placeholder="Add a caption (optional)" autocomplete="off">
     <button class="btn">Send</button><button type="button" class="ghost" data-a="close">Cancel</button></form>`);
 });
+document.addEventListener('change', e => {
+  if (e.target.id !== 'showonline') return;
+  try { localStorage.setItem('hideOnline:' + user.id, e.target.checked ? '0' : '1'); } catch {}
+  shareStatus();
+});
 document.addEventListener('change', e => { if (e.target.id === 'game') { game = e.target.value; if (game !== 'All') postGame = game; show().catch(oops); }
   if (e.target.id === 'postgame') postGame = e.target.value;
 });
 document.addEventListener('input', e => {
   if (e.target.name === 'username') e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+  if (e.target.id === 'text' && e.target.value) sayTyping();
   if (e.target.id === 'seek') {
     e.target.value = seek = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
     findPlayers().catch(oops);
@@ -789,7 +849,7 @@ document.addEventListener('submit', async e => {
       const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
       const isNew = !me;
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
-      if (!isNew) alert('Profile saved ✓');
+      if (isNew) startPresence(); else alert('Profile saved ✓');
     }
     if (form.dataset.f === 'post') {
       await run(db.from('posts').insert({ game: postGame, body: f.body.trim() }));
@@ -870,6 +930,7 @@ async function signedIn(session) {
   if (next?.id === user?.id && next) return;
   user = next; me = null; status = {}; chat = null; cup = null; tab = 'find'; trail = [];
   if (channel) { db.removeChannel(channel); channel = null; }
+  stopStatus();
   if (user) {
     me = await run(db.from('profiles').select().eq('id', user.id).maybeSingle());
     // If this cannot be read, the app works as for any player.
@@ -887,11 +948,17 @@ async function signedIn(session) {
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, newPost)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, refresh)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, change => {
+        forget();  // the message has arrived, so its writer is no longer typing
+        refresh(change);
+      })
       // A deleted message disappears from the other players' screens too.
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, refresh)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_members', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe();
+    // Private live channels need the signed-in player's token.
+    await db.realtime?.setAuth?.();
+    startPresence();
     await refreshCounts();
     // Keeps the saved phone address up to date.
     if (pushable && Notification.permission === 'granted') pushSubscription().then(sub => sub && savePush(sub)).catch(() => {});
@@ -917,6 +984,7 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
   });
 }
 document.addEventListener('visibilitychange', () => {
+  shareStatus();
   if (document.hidden || !user || !me) return;
   if (chat) markRead(q => q.eq('ref', chat.id)); else refreshCounts();
 });
