@@ -6,7 +6,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const TEXT: Record<string, string> = {
   message: 'sent you a message', squad: 'added you to a squad', like: 'liked your reel', comment: 'commented on your reel',
-  tournament: 'updated a tournament you joined', report: 'reported a player', request: 'invited you to play', accepted: 'accepted your invite',
+  tournament: 'updated a tournament you joined', report: 'reported a player', follow: 'started following you', newpost: 'shared a new post', newreel: 'shared a new reel', request: 'invited you to play', accepted: 'accepted your invite',
 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',

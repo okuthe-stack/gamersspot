@@ -29,6 +29,9 @@ Run `delete-messages.sql` once, after `chat-photos.sql`.
 ## Online and typing status
 Run `presence.sql` once, after `delete-messages.sql`.
 
+## Following
+Run `follows.sql` once, after `presence.sql`, and redeploy the `push` function.
+
 ## Put it online
 Upload the folder to any static host with HTTPS (Netlify, Vercel, Cloudflare Pages or GitHub Pages).
 Then set that address as the Site URL in the Authentication settings.

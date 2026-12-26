@@ -6,6 +6,7 @@ let db, user, me, tab = 'find', game = 'All', postGame = GAMES[0], chat = null, 
 let recovering = location.hash.includes('type=recovery');
 let unread = 0, newReels = 0;
 let status = {};  // whether this player is an admin or suspended
+let onlyFollowed = false;  // Find shows posts from followed players only
 let viewing = null, seek = '', trail = [], searches = 0;  // player search and profiles
 const badge = n => n ? `<span class="count">${n > 9 ? '9+' : n}</span>` : '';
 
@@ -57,6 +58,7 @@ async function show() {
   if (tab === 'find') {
     let query = db.from('posts').select('id,game,body,author,created_at,profiles(username,efootball_id,pubg_id)');
     if (game !== 'All') query = query.eq('game', game);
+    if (onlyFollowed) query = query.in('author', (await run(db.from('follows').select('followed').eq('follower', user.id))).map(f => f.followed));
     const posts = await run(query.order('created_at', { ascending: false }).limit(50));
     await loadStories();
     if (mine !== turn) return;
@@ -65,14 +67,14 @@ async function show() {
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? 'All games' : g}</option>`).join('');
-    screen('Find players', storyRow() + `<div class="card"><button class="ghost" data-a="search">🔍 Search players by username</button></div><div class="card"><select id="game" aria-label="Show posts for">${options(['All', ...GAMES], game)}</select></div>
+    screen('Find players', storyRow() + `<div class="card"><button class="ghost" data-a="search">🔍 Search players by username</button></div><div class="card"><select id="game" aria-label="Show posts for">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="Whose posts"><option value="all">Posts from everyone</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>Posts from players I follow</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="Game for your post">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="Looking for a teammate or rival?" required></textarea><button class="btn">Post</button></form>` +
       (posts.map(p => `<article class="card"><div>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></div><p class="wrap">${esc(p.body)}</p>
         <p class="mut">${new Date(p.created_at).toLocaleString()} · Game ID: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || 'not added')}</p>
         <div class="row">${p.author === user.id
           ? `<button class="ghost" data-a="delpost" data-v="${p.id}">Delete</button>`
           : `<button class="btn" data-a="invite" data-v="${p.author}" data-g="${esc(p.game)}">Invite to play</button><button class="ghost" data-a="dm" data-v="${p.author}">Message</button><button class="ghost" data-a="player" data-v="${p.author}" data-n="${esc(p.profiles.username)}">Report or block</button>`}</div></article>`).join('')
-        || '<p class="card mut">No posts yet. Be the first.</p>'));
+        || `<p class="card mut">${onlyFollowed ? 'No posts from players you follow. Open a profile and tap Follow.' : 'No posts yet. Be the first.'}</p>`));
     const fresh = $('textarea[name=body]');
     fresh.value = draft;
     if (typing) { fresh.focus(); fresh.setSelectionRange(start, end); }
@@ -104,7 +106,7 @@ async function show() {
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 Invite friends</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">Share my profile</button></div>` +
+    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 Invite friends</button><button class="ghost" data-a="profile" data-v="${user.id}">View my profile</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">Share my profile</button></div>` +
       `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> Show when I am online or typing</label></div>` + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
       '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button><button class="link" data-a="askdelete">Delete my account</button></div>');
@@ -515,12 +517,14 @@ async function showPlayer(mine) {
   const own = viewing === user.id;
   const blocked = p && !own ? (await run(db.from('blocks').select('blocked').eq('blocked', viewing))).length > 0 : false;
   const clips = p && !blocked ? await run(db.from('clips').select('id,game,caption,path').eq('author', viewing).order('created_at', { ascending: false }).limit(12)) : [];
+  const fans = p && !blocked ? await run(db.rpc('follow_info', { player: viewing })) : null;
   if (mine !== turn) return;
   if (!p) return screen('Player', '<p class="card mut">This player is no longer on GamersSpot.</p>');
   const ids = [['eFootball', p.efootball_id], ['PUBG Mobile', p.pubg_id]];
   const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">Report or block</button>`;
   if (blocked) return screen('@' + p.username, `<div class="card"><p>You blocked this player.</p><button class="ghost" data-a="unblock" data-v="${p.id}">Unblock</button></div>`);
-  screen('@' + p.username, `<div class="card">${own ? '' : `<p class="mut here" data-online="${p.id}">● Online now</p>`}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
+  screen('@' + p.username, `<div class="card"><div class="row"><span class="grow mut">${fans.followers} follower${fans.followers === 1 ? '' : 's'} · ${fans.following} following</span>
+      ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${fans.mine ? 'Following ✓' : 'Follow'}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● Online now</p>`}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
       ${ids.map(([g, id]) => `<div class="row"><span class="grow">${g} ID<br><b>${esc(id || 'not added')}</b></span>
         ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">Copy</button>` : ''}
         ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">Invite</button>` : ''}</div>`).join('')}
@@ -566,6 +570,7 @@ async function openNote({ type, ref }) {
   dialog.close(); if (viewer.open) viewer.close();
   chat = null; cup = null; tab = type === 'report' && status.admin ? 'mod' : 'alerts';
   if (type === 'message' || type === 'squad') await actions.openchat(ref);
+  if (FOLLOWING.includes(type)) actions.profile(ref);
   await show();
 }
 
@@ -604,8 +609,9 @@ async function markRead(filter) {
   const { error } = await filter(db.from('notifications').update({ read: true }).eq('read', false));
   if (!error) await refreshCounts();
 }
+const FOLLOWING = ['follow', 'newpost', 'newreel'];
 const TEXT = { message: 'sent you a message', squad: 'added you to a squad', like: 'liked your reel',
-  comment: 'commented on your reel', tournament: 'updated a tournament you joined', report: 'reported a player', request: 'invited you to play', accepted: 'accepted your invite' };
+  comment: 'commented on your reel', tournament: 'updated a tournament you joined', report: 'reported a player', follow: 'started following you', newpost: 'shared a new post', newreel: 'shared a new reel', request: 'invited you to play', accepted: 'accepted your invite' };
 async function showAlerts(mine) {
   const notes = await run(db.from('notifications').select('id,type,ref,read,actor,created_at,profiles!notifications_actor_fkey(username)')
     .order('created_at', { ascending: false }).limit(40));
@@ -617,7 +623,8 @@ async function showAlerts(mine) {
   screen('Notifications', offer + (newReels ? `<div class="card new"><p>New reels to watch</p><button class="btn" data-a="tab" data-v="reels">Watch</button></div>` : '') +
     (notes.map(n => {
       const request = requests.find(r => String(r.id) === n.ref), name = esc(n.profiles.username);
-      const go = n.type === 'report' ? '<button class="btn" data-a="tab" data-v="mod">Open moderation</button>'
+      const go = FOLLOWING.includes(n.type) ? `<button class="btn" data-a="profile" data-v="${n.actor}">View profile</button>`
+        : n.type === 'report' ? '<button class="btn" data-a="tab" data-v="mod">Open moderation</button>'
         : n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">Open chat</button>`
         : n.type === 'like' || n.type === 'comment' ? `<button class="btn" data-a="openreel" data-v="${esc(n.ref)}">See reel</button>`
         : n.type === 'tournament' ? `<button class="btn" data-a="opencup" data-v="${esc(n.ref)}">View tournament</button>`
@@ -738,6 +745,14 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
+  async follow(v, el) {
+    el.disabled = true;
+    const { error } = el.dataset.on === '1'
+      ? await db.from('follows').delete().match({ follower: user.id, followed: v })
+      : await db.from('follows').insert({ followed: v });
+    el.disabled = false;
+    if (error && error.code !== '23505') throw error;
+  },
   async shareapp() {
     await share('Join me on GamersSpot to find eFootball and PUBG players:', APP_URL);
     return false;
@@ -840,6 +855,9 @@ document.addEventListener('change', e => {
   if (e.target.id !== 'showonline') return;
   try { localStorage.setItem('hideOnline:' + user.id, e.target.checked ? '0' : '1'); } catch {}
   shareStatus();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'who') { onlyFollowed = e.target.value === 'followed'; show().catch(oops); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'game') { game = e.target.value; if (game !== 'All') postGame = game; show().catch(oops); }
   if (e.target.id === 'postgame') postGame = e.target.value;
