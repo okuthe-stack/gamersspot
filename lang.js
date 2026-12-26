@@ -144,6 +144,13 @@ const SW = {
   'post': 'posti', 'reel': 'reel', 'story': 'stori', 'comment': 'maoni', 'Delete this {kind}?': 'Ufute {kind} hii?',
   'Suspend @{name}? Their posts, reels, stories and comments will be deleted.': 'Umsimamishe @{name}? Posti, reels, stori na maoni yake yatafutwa.',
 
+  // Leaderboard and badges
+  'Leaderboard': 'Msimamo', 'Counts finished tournaments with 4 or more players.': 'Inahesabu mashindano yaliyomalizika yenye wachezaji 4 au zaidi.',
+  'Match wins: {n}': 'Ushindi wa mechi: {n}', 'No results yet. Finish a tournament to get on the board.': 'Bado hakuna matokeo. Maliza mashindano ili uingie kwenye msimamo.',
+  'Triple champion': 'Bingwa mara tatu', 'Fighter': 'Mpiganaji', 'Organiser': 'Mwandalizi', 'Creator': 'Mbunifu', 'Popular': 'Maarufu',
+  'Won a tournament': 'Ameshinda mashindano', 'Won 3 tournaments': 'Ameshinda mashindano 3', 'Won 5 matches': 'Ameshinda mechi 5',
+  'Hosted a finished tournament': 'Ameandaa mashindano yaliyokamilika', 'Shared a reel': 'Ameshiriki reel', 'Has 10 followers': 'Ana wafuasi 10',
+
   // Limits
   'You are going too fast. Please wait a while and try again.': 'Unaenda kasi mno. Tafadhali subiri kidogo kisha ujaribu tena.',
   'You can keep up to 5 reels.': 'Unaweza kuweka hadi reels 5.',

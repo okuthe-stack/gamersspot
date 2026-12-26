@@ -27,7 +27,7 @@ const oops = e => alert(errorText(e.message || 'Something went wrong. Check your
 // Shows the other language's name, so it can be found by someone who cannot read this one.
 const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${lang === 'sw' ? 'English' : 'Kiswahili'}</button>`;
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
-  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
+  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
   $('#bar').innerHTML = bar;
   $('#nav').innerHTML = nav ? [['find','🎮','Find'],['reels','🎬','Reels'],['events','🏆','Events'],['chats','💬','Chats'],['me','👤','Me']].map(([k,l,n]) => `<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}"><i>${l}</i>${t(n)}${k === 'reels' ? badge(newReels) : ''}</button>`).join('') : '';
@@ -96,6 +96,8 @@ async function show() {
     showSearch();
   } else if (tab === 'player') {
     await showPlayer(mine);
+  } else if (tab === 'board') {
+    await showBoard(mine);
   } else if (tab === 'reels') {
     await showReels(mine);
   } else if (tab === 'events') {
@@ -241,8 +243,8 @@ const summary = c => `<b>${esc(c.name)}</b><p class="mut">${esc(c.game)} · ${es
 async function showEvents(mine) {
   const cups = await run(db.from('tournaments').select(CUP).order('created_at', { ascending: false }).limit(30));
   if (mine !== turn) return;
-  screen(t('Tournaments'), cups.map(c => `<article class="card">${summary(c)}<button class="btn" data-a="opencup" data-v="${c.id}">${t('View')}</button></article>`).join('')
-    || `<p class="card mut">${t('No tournaments yet. Host the first one.')}</p>`, { action: `<button class="btn" data-a="host">${t('+ Host')}</button>` });
+  screen(t('Tournaments'), `<div class="card"><button class="ghost" data-a="board">🏅 ${t('Leaderboard')}</button></div>` + (cups.map(c => `<article class="card">${summary(c)}<button class="btn" data-a="opencup" data-v="${c.id}">${t('View')}</button></article>`).join('')
+    || `<p class="card mut">${t('No tournaments yet. Host the first one.')}</p>`), { action: `<button class="btn" data-a="host">${t('+ Host')}</button>` });
 }
 
 async function showCup(mine) {
@@ -268,6 +270,30 @@ async function showCup(mine) {
       ${m.winner ? `<p class="mut">${t('Winner')}: ${name(m.winner)}</p>`
         : hosting && m.p1 && m.p2 ? `<div class="row">${[m.p1, m.p2].map(p => `<button class="ghost" data-a="winner" data-v="${m.id}" data-p="${p}" data-n="${name(p)}">${t('{name} won', { name: name(p) })}</button>`).join('')}</div>` : ''}</div>`).join('') +
     `<div class="card"><b>${t('Players')}</b>${entries.map(e => `<div class="row"><span class="grow">${nameLink(e.user_id, e.profiles.username)}<br><span class="mut">ID: ${esc(gameId(e.profiles, c.game) || t('not added'))}</span></span>${e.user_id !== user.id ? `<button class="ghost" data-a="dm" data-v="${e.user_id}">${t('Message')}</button>` : ''}</div>`).join('') || `<p class="mut">${t('No one has registered yet.')}</p>`}</div>`);
+}
+
+// Leaderboard and badges. Both are worked out by the database from tournament results.
+let boardGame = 'All';
+async function showBoard(mine) {
+  const list = await run(db.rpc('leaderboard', { game_name: boardGame === 'All' ? null : boardGame }));
+  if (mine !== turn) return;
+  const place = i => ['🥇', '🥈', '🥉'][i] || `${i + 1}.`;
+  screen(t('Leaderboard'), `<div class="card"><select id="boardgame" aria-label="${t('Game')}">${['All', ...GAMES].map(g => `<option value="${g}" ${g === boardGame ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('')}</select>
+    <p class="mut">${t('Counts finished tournaments with 4 or more players.')}</p></div>` +
+    (list.map((p, i) => `<div class="card rank"><b>${place(i)}</b><span class="grow">${nameLink(p.id, p.username)}</span><span class="mut">🏆 ${p.titles} · ${t('Match wins: {n}', { n: p.wins })}</span></div>`).join('')
+      || `<p class="card mut">${t('No results yet. Finish a tournament to get on the board.')}</p>`));
+}
+const BADGES = [
+  ['🏆', 'Champion', 'Won a tournament', s => s.titles >= 1],
+  ['👑', 'Triple champion', 'Won 3 tournaments', s => s.titles >= 3],
+  ['⚔️', 'Fighter', 'Won 5 matches', s => s.wins >= 5],
+  ['📣', 'Organiser', 'Hosted a finished tournament', s => s.hosted >= 1],
+  ['🎬', 'Creator', 'Shared a reel', s => s.reels >= 1],
+  ['⭐', 'Popular', 'Has 10 followers', s => s.followers >= 10]
+];
+function badgeList(stats) {
+  const earned = stats ? BADGES.filter(b => b[3](stats)) : [];
+  return earned.length ? `<div class="badges">${earned.map(([icon, name, how]) => `<span title="${t(how)}">${icon} <b>${t(name)}</b><small>${t(how)}</small></span>`).join('')}</div>` : '';
 }
 
 // Stories
@@ -531,13 +557,15 @@ async function showPlayer(mine) {
   const blocked = p && !own ? (await run(db.from('blocks').select('blocked').eq('blocked', viewing))).length > 0 : false;
   const clips = p && !blocked ? await run(db.from('clips').select('id,game,caption,path').eq('author', viewing).order('created_at', { ascending: false }).limit(12)) : [];
   const fans = p && !blocked ? await run(db.rpc('follow_info', { player: viewing })) : null;
+  // If leaderboard.sql has not been run yet, the profile still opens without badges.
+  const stats = p && !blocked ? (await db.rpc('player_stats', { player: viewing })).data : null;
   if (mine !== turn) return;
   if (!p) return screen(t('Player'), `<p class="card mut">${t('This player is no longer on GamersSpot.')}</p>`);
   const ids = [['eFootball', p.efootball_id], ['PUBG Mobile', p.pubg_id]];
   const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">${t('Report or block')}</button>`;
   if (blocked) return screen('@' + p.username, `<div class="card"><p>${t('You blocked this player.')}</p><button class="ghost" data-a="unblock" data-v="${p.id}">${t('Unblock')}</button></div>`);
   screen('@' + p.username, `<div class="card"><div class="row"><span class="grow mut">${t(fans.followers === 1 ? '{n} follower' : '{n} followers', { n: fans.followers })} · ${t('{n} following', { n: fans.following })}</span>
-      ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${t(fans.mine ? 'Following ✓' : 'Follow')}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● ${t('Online now')}</p>`}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
+      ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${t(fans.mine ? 'Following ✓' : 'Follow')}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● ${t('Online now')}</p>`}${badgeList(stats)}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
       ${ids.map(([g, id]) => `<div class="row"><span class="grow">${t('{game} ID', { game: g })}<br><b>${esc(id || t('not added'))}</b></span>
         ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">${t('Copy')}</button>` : ''}
         ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">${t('Invite')}</button>` : ''}</div>`).join('')}
@@ -735,9 +763,10 @@ const actions = {
   tab: v => { tab = v; cup = null; trail = []; },
   back: () => {
     if (chat) chat = null;
-    else if (tab === 'player' || tab === 'search') tab = trail.pop() || 'find';
+    else if (tab === 'player' || tab === 'search' || tab === 'board') tab = trail.pop() || 'find';
     else cup = null;
   },
+  board() { trail.push(tab); tab = 'board'; },
   search() { trail.push(tab); tab = 'search'; seek = ''; },
   profile(v) { trail.push(tab); viewing = v; tab = 'player'; },
   async copy(v, el) {
@@ -878,6 +907,9 @@ document.addEventListener('change', e => {
   if (e.target.id !== 'showonline') return;
   try { localStorage.setItem('hideOnline:' + user.id, e.target.checked ? '0' : '1'); } catch {}
   shareStatus();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'boardgame') { boardGame = e.target.value; show().catch(oops); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'who') { onlyFollowed = e.target.value === 'followed'; show().catch(oops); }
