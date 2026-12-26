@@ -160,6 +160,10 @@ const SW = {
   'Tap Add to Home screen or Install app.': 'Gusa Add to Home screen au Install app.',
   'Already installed? Open it from your home screen.': 'Tayari umeisakinisha? Ifungue kutoka kwenye skrini ya mwanzo.',
 
+  // Editing
+  'Edit': 'Hariri', 'Edit post': 'Hariri posti', 'Edit caption': 'Hariri maelezo', 'edited': 'imehaririwa',
+  'Write something first.': 'Andika kitu kwanza.',
+
   // Limits
   'You are going too fast. Please wait a while and try again.': 'Unaenda kasi mno. Tafadhali subiri kidogo kisha ujaribu tena.',
   'You can keep up to 5 reels.': 'Unaweza kuweka hadi reels 5.',

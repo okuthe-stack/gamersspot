@@ -85,26 +85,26 @@ async function show() {
     <a href="privacy.html">${t('Privacy policy and rules')}</a>${langButton()}<button class="ghost" data-a="signout">${t('Sign out')}</button></div>`, { nav: false });
   if (chat) return showChat(mine);
   if (tab === 'find') {
-    let query = db.from('posts').select('id,game,body,author,created_at,profiles(username,efootball_id,pubg_id)');
+    let query = db.from('posts').select('id,game,body,author,created_at,edited_at,profiles(username,efootball_id,pubg_id)');
     if (game !== 'All') query = query.eq('game', game);
     if (onlyFollowed) query = query.in('author', (await run(db.from('follows').select('followed').eq('follower', user.id))).map(f => f.followed));
     const posts = await run(query.order('created_at', { ascending: false }).limit(50));
     await loadStories();
     if (mine !== turn) return;
     // A live update redraws the screen, so keep what is being typed and where the reader is.
-    const box = $('textarea[name=body]');
+    const box = $('#main textarea[name=body]');
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('');
     screen(t('Find players'), storyRow() + installCard() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
       (posts.map(p => `<article class="card"><div>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></div><p class="wrap">${esc(p.body)}</p>
-        <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${t('Game ID')}: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || t('not added'))}</p>
+        <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${p.edited_at ? t('edited') + ' · ' : ''}${t('Game ID')}: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || t('not added'))}</p>
         <div class="row">${p.author === user.id
-          ? `<button class="ghost" data-a="delpost" data-v="${p.id}">${t('Delete')}</button>`
+          ? `<button class="ghost" data-a="editpost" data-v="${p.id}">${t('Edit')}</button><button class="ghost" data-a="delpost" data-v="${p.id}">${t('Delete')}</button>`
           : `<button class="btn" data-a="invite" data-v="${p.author}" data-g="${esc(p.game)}">${t('Invite to play')}</button><button class="ghost" data-a="dm" data-v="${p.author}">${t('Message')}</button><button class="ghost" data-a="player" data-v="${p.author}" data-n="${esc(p.profiles.username)}">${t('Report or block')}</button>`}</div></article>`).join('')
         || `<p class="card mut">${t(onlyFollowed ? 'No posts from players you follow. Open a profile and tap Follow.' : 'No posts yet. Be the first.')}</p>`));
-    const fresh = $('textarea[name=body]');
+    const fresh = $('#main textarea[name=body]');
     fresh.value = draft;
     if (typing) { fresh.focus(); fresh.setSelectionRange(start, end); }
     $('#main').scrollTop = scroll;
@@ -365,18 +365,18 @@ dialog.addEventListener('close', () => { if (note?.preview && !dialog.open) note
 
 async function showReels(mine) {
   // clips links to profiles two ways (author and likes), so the author link is named.
-  const clips = await run(db.from('clips').select('id,game,caption,path,author,profiles!clips_author_fkey(username),clip_likes(user_id),clip_comments(count)')
+  const clips = await run(db.from('clips').select('id,game,caption,edited_at,path,author,profiles!clips_author_fkey(username),clip_likes(user_id),clip_comments(count)')
     .order('created_at', { ascending: false }).limit(20));
   if (mine !== turn) return;
   screen(t('Reels'), clips.length ? `<div class="reels">${clips.map(c => {
     const liked = c.clip_likes.some(l => l.user_id === user.id), name = esc(c.profiles.username);
     return `<section class="reel"><video data-src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}" loop playsinline preload="none" ${muted ? 'muted' : ''}></video>
-      <div class="cap">${nameLink(c.author, c.profiles.username)} <b>· ${esc(c.game)}</b><br>${esc(c.caption)}</div>
+      <div class="cap">${nameLink(c.author, c.profiles.username)} <b>· ${esc(c.game)}</b><br><span data-caption="${c.id}">${esc(c.caption)}</span> <small data-edited="${c.id}">${c.edited_at ? t('edited') : ''}</small></div>
       <div class="side"><button data-a="like" data-v="${c.id}" data-on="${liked ? 1 : 0}" data-count="${c.clip_likes.length}" aria-label="${t('Like')}">${liked ? '❤️' : '🤍'} ${c.clip_likes.length}</button>
       <button data-a="comments" data-v="${c.id}" aria-label="${t('Comments')}">💬 ${c.clip_comments[0]?.count || 0}</button>
       <button data-a="sound" aria-label="${t('Sound on or off')}">${muted ? '🔇' : '🔊'}</button>
       ${c.author === user.id
-        ? `<button data-a="delclip" data-v="${c.id}" data-path="${esc(c.path)}" aria-label="${t('Delete')}">🗑️</button>`
+        ? `<button data-a="editclip" data-v="${c.id}" aria-label="${t('Edit')}">✏️</button><button data-a="delclip" data-v="${c.id}" data-path="${esc(c.path)}" aria-label="${t('Delete')}">🗑️</button>`
         : `<button data-a="dm" data-v="${c.author}" aria-label="${t('Message')}">✉️</button><button data-a="player" data-v="${c.author}" data-n="${name}" data-about="Clip ${c.id}: " aria-label="${t('Report or block')}">🚩</button>`}</div></section>`;
   }).join('')}</div>` : `<p class="card mut">${t('No highlights yet. Upload the first one.')}</p>`, { action: `<button class="btn" data-a="upload">${t('+ Upload')}</button>` });
 
@@ -967,6 +967,18 @@ const actions = {
     const p = await run(db.from('profiles').select('username').eq('id', v).single());
     chat = { id, name: '@' + p.username, group: false, other: v };
   },
+  async editpost(v) {
+    const post = await run(db.from('posts').select('body').eq('id', v).single());
+    openDialog(`<form data-f="editpost" data-id="${esc(v)}"><b>${t('Edit post')}</b><textarea name="body" maxlength="500" required>${esc(post.body)}</textarea>
+      <button class="btn">${t('Save')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+    return false;
+  },
+  async editclip(v) {
+    const clip = await run(db.from('clips').select('caption').eq('id', v).single());
+    openDialog(`<form data-f="editclip" data-id="${esc(v)}"><b>${t('Edit caption')}</b><input name="caption" maxlength="150" value="${esc(clip.caption)}">
+      <button class="btn">${t('Save')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+    return false;
+  },
   async delpost(v) { if (!confirm(t('Delete this post?'))) return false; await run(db.from('posts').delete().eq('id', v)); },
   async leave() { if (!confirm(t('Leave this squad?'))) return false; await run(db.from('chat_members').delete().match({ chat_id: chat.id, user_id: user.id })); chat = null; },
   async player(v, el) {
@@ -1145,6 +1157,23 @@ document.addEventListener('submit', async e => {
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
       if (isNew) { startPresence(); await show(); await openShared(); return; }
       alert(t('Profile saved ✓'));
+    }
+    if (form.dataset.f === 'editpost') {
+      if (!f.body.trim()) throw new Error('Write something first.');
+      await run(db.from('posts').update({ body: f.body.trim() }).eq('id', form.dataset.id));
+      dialog.close();
+    }
+    if (form.dataset.f === 'editclip') {
+      const caption = f.caption.trim(), id = form.dataset.id;
+      await run(db.from('clips').update({ caption }).eq('id', id));
+      // Only the text is changed, so the reel keeps playing where it is.
+      const line = document.querySelector(`[data-caption="${id}"]`);
+      if (line && line.textContent !== caption) {
+        line.textContent = caption;
+        document.querySelector(`[data-edited="${id}"]`).textContent = t('edited');
+      }
+      dialog.close();
+      return;
     }
     if (form.dataset.f === 'post') {
       await run(db.from('posts').insert({ game: postGame, body: f.body.trim() }));

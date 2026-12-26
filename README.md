@@ -39,7 +39,7 @@ On a phone, use the browser's "Add to Home Screen" or "Install app".
 
 ## Limits
 Run `limits.sql` once, after `follows.sql`. It caps uploads and how fast one player can post.
-Then run `reel-size.sql` (10 MB reels) and `leaderboard.sql` (leaderboard and badges). Run `voice.sql` last (voice notes).
+Then run `reel-size.sql` (10 MB reels) and `leaderboard.sql` (leaderboard and badges). Run `voice.sql` (voice notes), then `edit.sql` (editing).
 
 ## Before strangers join
 - Turn **Confirm email** back on and connect your own email (SMTP) provider.
