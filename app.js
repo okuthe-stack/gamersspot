@@ -5,6 +5,7 @@ let db, user, me, tab = 'find', game = 'All', postGame = GAMES[0], chat = null, 
 
 let recovering = location.hash.includes('type=recovery');
 let unread = 0, newReels = 0;
+let status = {};  // whether this player is an admin or suspended
 const badge = n => n ? `<span class="count">${n > 9 ? '9+' : n}</span>` : '';
 
 // Throws on any database error so one handler can show it.
@@ -47,6 +48,9 @@ async function show() {
     return;
   }
   if (!me) return screen('Create your profile', `<form class="card" data-f="profile">${profileFields()}<button class="btn">Start</button></form>`, { nav: false });
+  if (status.banned) return screen('Account suspended', `<div class="card"><p>Your account has been suspended for breaking the community rules.</p>
+    <p class="mut">If you think this is a mistake, use the contact address in the privacy policy.</p>
+    <a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button></div>`, { nav: false });
   if (chat) return showChat(mine);
   if (tab === 'find') {
     let query = db.from('posts').select('id,game,body,author,created_at,profiles(username,efootball_id,pubg_id)');
@@ -77,6 +81,8 @@ async function show() {
     await (cup ? showCup(mine) : showEvents(mine));
   } else if (tab === 'alerts') {
     await showAlerts(mine);
+  } else if (tab === 'mod') {
+    await showModeration(mine);
   } else if (tab === 'chats') {
     const chats = await run(db.from('chats').select('id,name,is_group,created_at,chat_members(user_id,profiles(username)),messages(body,created_at)')
       .order('created_at', { referencedTable: 'messages', ascending: false }).limit(1, { referencedTable: 'messages' }));
@@ -92,7 +98,7 @@ async function show() {
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone +
+    screen('My profile', `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">Save</button></form>` + phone + (status.admin ? '<div class="card"><button class="btn" data-a="tab" data-v="mod">Moderation</button></div>' : '') +
       (names.length ? `<div class="card"><b>Blocked players</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">Unblock</button></div>`).join('')}</div>` : '') +
       '<div class="card"><a href="privacy.html">Privacy policy and rules</a><button class="ghost" data-a="signout">Sign out</button><button class="link" data-a="askdelete">Delete my account</button></div>');
   }
@@ -363,24 +369,48 @@ async function stopPush() {
 }
 // Videos and photos are removed first, then the database removes everything else.
 async function deleteAccount() {
-  for (const bucket of ['clips', 'stories']) {
-    for (let round = 0; round < 20; round++) {
-      const files = await run(db.storage.from(bucket).list(user.id, { limit: 100 }));
-      if (!files.length) break;
-      await run(db.storage.from(bucket).remove(files.map(file => `${user.id}/${file.name}`)));
-    }
-  }
+  await removeFiles(user.id);
   await run(db.rpc('delete_my_account'));
   try { await stopPush(); } catch {}
   dialog.close();
   await db.auth.signOut({ scope: 'local' });
   alert('Your account has been deleted.');
 }
+// Moderation. The database checks that the caller is an admin, so hiding the button is not the protection.
+async function showModeration(mine) {
+  const { reports, banned } = await run(db.rpc('mod_overview'));
+  if (mine !== turn) return;
+  screen('Moderation', (reports.map(r => `<article class="card"><p><b>@${esc(r.reporter_name)}</b> reported <b>@${esc(r.reported_name)}</b>${r.banned ? ' (suspended)' : ''}</p>
+      <p class="wrap">${esc(r.reason)}</p><p class="mut">${new Date(r.created_at).toLocaleString()}</p>
+      <div class="row"><button class="btn" data-a="modview" data-v="${r.reported}" data-n="${esc(r.reported_name)}">See their content</button>
+      ${r.banned ? '' : `<button class="ghost" data-a="modban" data-v="${r.reported}" data-n="${esc(r.reported_name)}">Suspend</button>`}
+      <button class="ghost" data-a="moddismiss" data-v="${r.id}">Done</button></div></article>`).join('') || '<p class="card mut">No reports waiting.</p>') +
+    (banned.length ? `<div class="card"><b>Suspended players</b>${banned.map(p => `<div class="row"><span class="grow">@${esc(p.username)}</span><button class="ghost" data-a="modunban" data-v="${p.id}">Lift</button></div>`).join('')}</div>` : ''));
+}
+const BUCKET = { reel: 'clips', story: 'stories' };
+async function showPlayerContent(player, name) {
+  const items = await run(db.rpc('mod_content', { player }));
+  openDialog(`<b>Shared by @${esc(name)}</b>${items.map(i => `<div class="comment"><span class="grow"><b>${i.kind}</b> ${esc(i.text || '')}
+      ${i.path ? `<a href="${esc(db.storage.from(BUCKET[i.kind]).getPublicUrl(i.path).data.publicUrl)}" target="_blank" rel="noopener">${i.kind === 'reel' ? 'Watch' : 'See photo'}</a>` : ''}</span>
+      <button class="link" data-a="moddelete" data-v="${i.id}" data-kind="${i.kind}" data-path="${esc(i.path || '')}" data-player="${player}" data-n="${esc(name)}">Delete</button></div>`).join('')
+      || '<p class="mut">Nothing shared.</p>'}<button type="button" class="ghost" data-a="close">Close</button>`);
+}
+// Files are removed before the rows, so a failure can simply be tried again.
+async function removeFiles(player) {
+  for (const bucket of ['clips', 'stories']) {
+    for (let round = 0; round < 20; round++) {
+      const files = await run(db.storage.from(bucket).list(player, { limit: 100 }));
+      if (!files.length) break;
+      const gone = await run(db.storage.from(bucket).remove(files.map(file => `${player}/${file.name}`)));
+      if (gone && !gone.length) throw new Error('Could not remove their files. Try again.');
+    }
+  }
+}
 // Where a tapped notification leads.
 async function openNote({ type, ref }) {
   if (!user || !me) return;
   dialog.close(); if (viewer.open) viewer.close();
-  chat = null; cup = null; tab = 'alerts';
+  chat = null; cup = null; tab = type === 'report' && status.admin ? 'mod' : 'alerts';
   if (type === 'message' || type === 'squad') await actions.openchat(ref);
   await show();
 }
@@ -421,7 +451,7 @@ async function markRead(filter) {
   if (!error) await refreshCounts();
 }
 const TEXT = { message: 'sent you a message', squad: 'added you to a squad', like: 'liked your reel',
-  comment: 'commented on your reel', tournament: 'updated a tournament you joined', request: 'invited you to play', accepted: 'accepted your invite' };
+  comment: 'commented on your reel', tournament: 'updated a tournament you joined', report: 'reported a player', request: 'invited you to play', accepted: 'accepted your invite' };
 async function showAlerts(mine) {
   const notes = await run(db.from('notifications').select('id,type,ref,read,actor,created_at,profiles!notifications_actor_fkey(username)')
     .order('created_at', { ascending: false }).limit(40));
@@ -433,7 +463,8 @@ async function showAlerts(mine) {
   screen('Notifications', offer + (newReels ? `<div class="card new"><p>New reels to watch</p><button class="btn" data-a="tab" data-v="reels">Watch</button></div>` : '') +
     (notes.map(n => {
       const request = requests.find(r => String(r.id) === n.ref), name = esc(n.profiles.username);
-      const go = n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">Open chat</button>`
+      const go = n.type === 'report' ? '<button class="btn" data-a="tab" data-v="mod">Open moderation</button>'
+        : n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">Open chat</button>`
         : n.type === 'like' || n.type === 'comment' ? `<button class="btn" data-a="openreel" data-v="${esc(n.ref)}">See reel</button>`
         : n.type === 'tournament' ? `<button class="btn" data-a="opencup" data-v="${esc(n.ref)}">View tournament</button>`
         : n.type === 'accepted' ? `<button class="btn" data-a="dm" data-v="${n.actor}">Message</button>`
@@ -579,6 +610,22 @@ const actions = {
     await savePush(await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
   },
   async pushoff() { await stopPush(); },
+  async modview(v, el) { await showPlayerContent(v, el.dataset.n); return false; },
+  async moddelete(v, el) {
+    const { kind, path, player, n } = el.dataset;
+    if (!confirm(`Delete this ${kind}?`)) return false;
+    if (path) await run(db.storage.from(BUCKET[kind]).remove([path]));
+    await run(db.rpc('mod_delete', { kind, item: Number(v), player }));
+    await showPlayerContent(player, n);
+    return false;
+  },
+  async modban(v, el) {
+    if (!confirm(`Suspend @${el.dataset.n}? Their posts, reels, stories and comments will be deleted.`)) return false;
+    await removeFiles(v);
+    await run(db.rpc('mod_ban', { player: v }));
+  },
+  async modunban(v) { await run(db.rpc('mod_unban', { player: v })); },
+  async moddismiss(v) { await run(db.rpc('mod_dismiss', { report: Number(v) })); },
   askdelete() {
     openDialog(`<form data-f="delete"><b>Delete your account?</b>
       <p class="mut">This permanently removes your profile, posts, reels, stories, messages, one-to-one chats and tournaments you host. It cannot be undone.</p>
@@ -703,10 +750,12 @@ document.addEventListener('submit', async e => {
 async function signedIn(session) {
   const next = session?.user || null;
   if (next?.id === user?.id && next) return;
-  user = next; me = null; chat = null; cup = null; tab = 'find';
+  user = next; me = null; status = {}; chat = null; cup = null; tab = 'find';
   if (channel) { db.removeChannel(channel); channel = null; }
   if (user) {
     me = await run(db.from('profiles').select().eq('id', user.id).maybeSingle());
+    // If this cannot be read, the app works as for any player.
+    status = (await db.rpc('my_status')).data || {};
     const refresh = () => { if (chat || (tab === 'chats' && !document.activeElement.matches('input'))) show().catch(oops); };
     const newPost = () => { if (!chat && tab === 'find') show().catch(oops); };
     const cupChange = () => { if (!chat && tab === 'events' && !dialog.open) show().catch(oops); };
