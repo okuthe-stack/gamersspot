@@ -1,5 +1,5 @@
-:root{--bg:#f4f6f5;--card:#fff;--ink:#14201c;--mut:#66756f;--line:#dfe6e3;--acc:#0b7a5a;--on:#fff;--me:#d6f1e6}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1513;--card:#17201d;--ink:#e7efec;--mut:#95a6a0;--line:#293531;--acc:#35b98f;--on:#06231a;--me:#1d4337}}
+:root{--bg:#edf1ee;--card:#fff;--ink:#12241d;--mut:#55685f;--line:#d9e2dd;--acc:#0a7454;--on:#fff;--me:#d2efe1;--pitch:#0a4d3a;--gold:#f2b632}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1513;--card:#17201d;--ink:#e7efec;--mut:#95a6a0;--line:#293531;--acc:#35b98f;--on:#06231a;--me:#1d4337;--pitch:#0c3a2d}}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
 #app{max-width:480px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column}
@@ -161,3 +161,71 @@ h1,b,.name,.m,.wrap,.cap,.comment span,.storytext,#viewer .slide p,input,textare
 .picker .sticker i{font-size:34px}
 .m.stuck{background:none;padding:2px 0}
 .sticker span{unicode-bidi:plaintext}
+
+/* ===== The look: a deep pitch-green top, gold for "you are here", a colour for every game ===== */
+@font-face{font-family:'GS Head';font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/exo-2@6.0.1/files/exo-2-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:'GS Head';font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/exo-2@6.0.1/files/exo-2-latin-ext-700-normal.woff2) format('woff2');unicode-range:U+0100-02FF}
+@font-face{font-family:'GS Head';font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/exo-2@6.0.1/files/exo-2-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0400-045F}
+h1,h2,.card>b,.btn,nav button,.picker .tabs button{font-family:'GS Head',system-ui,sans-serif;font-weight:700}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+header{background:var(--pitch);color:#fff;min-height:60px}
+header h1{font-size:22px}
+header .ghost{border-color:#ffffff40;color:#fff}
+header .btn{background:var(--gold);color:#1d1400}
+header #sub{color:#cfe3da}
+header .here{color:#8ff0b8}
+header .avatar{background:#ffffff26}
+
+/* Bottom tabs */
+nav{border-top:1px solid var(--line);padding-block:6px 8px}
+nav button i{width:46px;margin:0 auto 2px;border-radius:14px}
+nav button.on{color:var(--ink)}
+nav button.on i{background:var(--me);box-shadow:inset 0 -3px var(--gold)}
+
+/* Cards and controls */
+.card{border-radius:18px;margin:12px;padding:14px;gap:10px}
+input,textarea,select{border-radius:12px;min-height:42px}
+input[type=checkbox]{min-height:0}
+input:focus,textarea:focus,select:focus{border-color:var(--acc)}
+.btn,.ghost{border-radius:12px;min-height:40px}
+.ghost{background:var(--card)}
+header .ghost{background:#ffffff14}
+.row .btn{flex:1}
+
+/* A post or tournament carries its game's colour */
+.card.played{border-top:4px solid var(--game)}
+.tag{display:inline-block;background:var(--game);color:#fff;border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+
+/* Stories: gold means not seen yet */
+.story span{border-color:var(--gold)}
+.story.add span{border-color:var(--acc);color:var(--acc)}
+.story.seen span{border-color:var(--line)}
+
+/* Sign-in: the games, set out on a centre circle */
+#main:has(.lobby){background:var(--card)}
+.lobby{position:relative;overflow:hidden;background:var(--pitch);color:#fff;padding:18px 20px 56px}
+.lobby::after{content:'';position:absolute;inset-inline-end:-70px;top:-50px;width:220px;height:220px;border:3px solid #ffffff1f;border-radius:50%;pointer-events:none}
+.lobby h2{font-size:28px;line-height:1.15;max-width:12em;margin-bottom:16px;text-wrap:balance}
+.lobby .tags{display:flex;flex-wrap:wrap;gap:6px}
+.lobby .tag{box-shadow:0 0 0 1px #ffffff40}
+.card.auth{position:relative;margin-top:-34px;box-shadow:0 8px 24px #0002}
+.card.auth .btn{min-height:46px;font-size:16px}
+
+/* Chats */
+.item{display:grid;grid-template-columns:auto auto 1fr;align-items:center;column-gap:4px;padding:12px 16px}
+.item .avatar{grid-row:span 2;margin-inline-end:8px}
+.item p{grid-column:2/-1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.item:not(:has(.avatar)) p{grid-column:1/-1}
+.item:not(:has(.avatar)) b{grid-column:1/-1}
+.m{border-radius:16px 16px 16px 4px;box-shadow:0 1px 1px #0000000f}
+.m.me{border-radius:16px 16px 4px 16px}
+[dir=rtl] .m{border-radius:16px 16px 4px 16px}[dir=rtl] .m.me{border-radius:16px 16px 16px 4px}
+.m.stuck{box-shadow:none}
+
+/* Search and filters sit on the page itself, so posts start higher */
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px}
+.tools button{grid-column:1/-1;text-align:start;color:var(--mut);padding-inline:14px}
+.tools select{background:var(--card);padding-inline:8px}
+a{color:var(--acc)}
+.tools{grid-template-columns:2fr 3fr}

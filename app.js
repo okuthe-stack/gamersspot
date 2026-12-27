@@ -1,6 +1,11 @@
 // Each game and the profile column that holds its player ID. A new game also needs adding in the database (see games.sql).
 const GAME_IDS = { 'eFootball': 'efootball_id', 'PUBG Mobile': 'pubg_id', 'EA SPORTS FC Mobile': 'fc_id',
   'Mobile Legends': 'mlbb_id', 'Free Fire': 'freefire_id', 'Call of Duty: Mobile': 'codm_id' };
+// Each game has its own colour, so posts and tournaments can be told apart at a glance.
+const GAME_COLORS = { 'eFootball': '#1b63d1', 'PUBG Mobile': '#9a6400', 'EA SPORTS FC Mobile': '#0d7a46',
+  'Mobile Legends': '#6d44c9', 'Free Fire': '#c4431c', 'Call of Duty: Mobile': '#50606f' };
+const gameColor = g => `style="--game:${GAME_COLORS[g] || 'var(--acc)'}"`;
+const gameTag = g => `<span class="tag" ${gameColor(g)}>${esc(g)}</span>`;
 const GAMES = Object.keys(GAME_IDS), ID_COLUMNS = Object.values(GAME_IDS).join(',');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -62,7 +67,8 @@ const passwordField = (placeholder, autocomplete) => `<div class="pass"><input n
 const hasPassword = () => !user.app_metadata?.providers || user.app_metadata.providers.includes('email');
 
 function authScreen() {
-  screen('GamersSpot', `<form class="card" data-f="auth"><p>${t('Find players, form squads and chat.')}</p>
+  screen('GamersSpot', `<div class="lobby"><h2>${t('Find players, form squads and chat.')}</h2><div class="tags">${GAMES.map(gameTag).join('')}</div></div>
+    <form class="card auth" data-f="auth">
     <input name="email" type="email" placeholder="${t('Email')}" autocomplete="email" required>
     ${passwordField('Password (8 characters or more)', 'current-password')}
     <button class="btn" value="in">${t('Sign in')}</button><button class="ghost" value="up">${t('Create account')}</button><button type="button" class="ghost" data-a="google">${t('Continue with Google')}</button><button type="button" class="link" data-a="forgot">${t('Forgot password?')}</button>
@@ -102,9 +108,9 @@ async function show() {
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('');
-    screen('GamersSpot', storyRow() + installCard() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
+    screen('GamersSpot', storyRow() + installCard() + `<div class="tools"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
-      (posts.map(p => `<article class="card"><div class="who">${avatar(p.profiles.avatar_path, p.profiles.username, 36)}<span>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></span></div><p class="wrap">${esc(p.body)}</p>
+      (posts.map(p => `<article class="card played" ${gameColor(p.game)}><div class="who">${avatar(p.profiles.avatar_path, p.profiles.username, 40)}<span class="grow">${nameLink(p.author, p.profiles.username)}</span>${gameTag(p.game)}</div><p class="wrap">${esc(p.body)}</p>
         <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${p.edited_at ? t('edited') + ' · ' : ''}${t('Game ID')}: ${esc(gameId(p.profiles, p.game) || t('not added'))}</p>
         <div class="row">${p.author === user.id
           ? `<button class="ghost" data-a="editpost" data-v="${p.id}">${t('Edit')}</button><button class="ghost" data-a="delpost" data-v="${p.id}">${t('Delete')}</button>`
@@ -422,7 +428,7 @@ const summary = c => `<b>${esc(c.name)}</b><p class="mut">${esc(c.game)} · ${es
 async function showEvents(mine) {
   const cups = await run(db.from('tournaments').select(CUP).order('created_at', { ascending: false }).limit(30));
   if (mine !== turn) return;
-  screen(t('Tournaments'), `<div class="card"><button class="ghost" data-a="board">🏅 ${t('Leaderboard')}</button></div>` + (cups.map(c => `<article class="card">${summary(c)}<button class="btn" data-a="opencup" data-v="${c.id}">${t('View')}</button></article>`).join('')
+  screen(t('Tournaments'), `<div class="card"><button class="ghost" data-a="board">🏅 ${t('Leaderboard')}</button></div>` + (cups.map(c => `<article class="card played" ${gameColor(c.game)}>${summary(c)}<button class="btn" data-a="opencup" data-v="${c.id}">${t('View')}</button></article>`).join('')
     || `<p class="card mut">${t('No tournaments yet. Host the first one.')}</p>`), { action: `<button class="btn" data-a="host">${t('+ Host')}</button>` });
 }
 
