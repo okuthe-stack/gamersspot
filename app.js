@@ -1,4 +1,7 @@
-const GAMES = ['eFootball', 'PUBG Mobile'];
+// Each game and the profile column that holds its player ID. A new game also needs adding in the database (see games.sql).
+const GAME_IDS = { 'eFootball': 'efootball_id', 'PUBG Mobile': 'pubg_id', 'EA SPORTS FC Mobile': 'fc_id',
+  'Mobile Legends': 'mlbb_id', 'Free Fire': 'freefire_id', 'Call of Duty: Mobile': 'codm_id' };
+const GAMES = Object.keys(GAME_IDS), ID_COLUMNS = Object.values(GAME_IDS).join(',');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db, user, me, tab = 'find', game = 'All', postGame = GAMES[0], chat = null, channel, turn = 0, cup = null;
@@ -65,8 +68,8 @@ function authScreen() {
 function profileFields(p = {}) {
   return `<input name="username" placeholder="${t('Username (a-z, 0-9, _)')}" pattern="[a-z0-9_]{3,20}" value="${esc(p.username)}" required>
     <textarea name="bio" maxlength="160" placeholder="${t('Bio')}">${esc(p.bio)}</textarea>
-    <input name="efootball_id" maxlength="40" placeholder="${t('eFootball ID')}" value="${esc(p.efootball_id)}">
-    <input name="pubg_id" maxlength="40" placeholder="${t('PUBG Mobile ID')}" value="${esc(p.pubg_id)}">
+    <p class="mut">${t('Add an ID for each game you play.')}</p>
+    ${GAMES.map(g => `<input name="${GAME_IDS[g]}" maxlength="40" placeholder="${t('{game} ID', { game: g })}" value="${esc(p[GAME_IDS[g]])}">`).join('')}
     <p class="mut">${t('Signed-in players can see your profile and game IDs.')}</p>`;
 }
 
@@ -85,7 +88,7 @@ async function show() {
     <a href="privacy.html">${t('Privacy policy and rules')}</a>${langButton()}<button class="ghost" data-a="signout">${t('Sign out')}</button></div>`, { nav: false });
   if (chat) return showChat(mine);
   if (tab === 'find') {
-    let query = db.from('posts').select('id,game,body,author,created_at,edited_at,profiles(username,efootball_id,pubg_id)');
+    let query = db.from('posts').select(`id,game,body,author,created_at,edited_at,profiles(username,${ID_COLUMNS})`);
     if (game !== 'All') query = query.eq('game', game);
     if (onlyFollowed) query = query.in('author', (await run(db.from('follows').select('followed').eq('follower', user.id))).map(f => f.followed));
     const posts = await run(query.order('created_at', { ascending: false }).limit(50));
@@ -99,7 +102,7 @@ async function show() {
     screen(t('Find players'), storyRow() + installCard() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
       (posts.map(p => `<article class="card"><div>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></div><p class="wrap">${esc(p.body)}</p>
-        <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${p.edited_at ? t('edited') + ' · ' : ''}${t('Game ID')}: ${esc((p.game === 'eFootball' ? p.profiles.efootball_id : p.profiles.pubg_id) || t('not added'))}</p>
+        <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${p.edited_at ? t('edited') + ' · ' : ''}${t('Game ID')}: ${esc(gameId(p.profiles, p.game) || t('not added'))}</p>
         <div class="row">${p.author === user.id
           ? `<button class="ghost" data-a="editpost" data-v="${p.id}">${t('Edit')}</button><button class="ghost" data-a="delpost" data-v="${p.id}">${t('Delete')}</button>`
           : `<button class="btn" data-a="invite" data-v="${p.author}" data-g="${esc(p.game)}">${t('Invite to play')}</button><button class="ghost" data-a="dm" data-v="${p.author}">${t('Message')}</button><button class="ghost" data-a="player" data-v="${p.author}" data-n="${esc(p.profiles.username)}">${t('Report or block')}</button>`}</div></article>`).join('')
@@ -404,8 +407,8 @@ async function showComments(clip) {
 }
 
 // Tournaments
-const gameId = (profile, g) => (g === 'eFootball' ? profile.efootball_id : profile.pubg_id) || '';
-const CUP = 'id,name,game,starts_at,max_players,details,status,champion,host,profiles!tournaments_host_fkey(username),tournament_entries(user_id,profiles(username,efootball_id,pubg_id))';
+const gameId = (profile, g) => profile[GAME_IDS[g]] || '';
+const CUP = `id,name,game,starts_at,max_players,details,status,champion,host,profiles!tournaments_host_fkey(username),tournament_entries(user_id,profiles(username,${ID_COLUMNS}))`;
 const STATUS = { open: 'Registration open', live: 'In progress', done: 'Finished' };
 const when = c => new Date(c.starts_at).toLocaleString(locale() || [], { dateStyle: 'medium', timeStyle: 'short' });
 const summary = c => `<b>${esc(c.name)}</b><p class="mut">${esc(c.game)} · ${esc(when(c))} · ${t('{n}/{max} players', { n: c.tournament_entries.length, max: c.max_players })} · ${t('Free entry')}</p>
@@ -723,7 +726,7 @@ async function findPlayers() {
   paintOnline();
 }
 async function showPlayer(mine) {
-  const p = await run(db.from('profiles').select('id,username,bio,efootball_id,pubg_id').eq('id', viewing).maybeSingle());
+  const p = await run(db.from('profiles').select(`id,username,bio,${ID_COLUMNS}`).eq('id', viewing).maybeSingle());
   const own = viewing === user.id;
   const blocked = p && !own ? (await run(db.from('blocks').select('blocked').eq('blocked', viewing))).length > 0 : false;
   const clips = p && !blocked ? await run(db.from('clips').select('id,game,caption,path').eq('author', viewing).order('created_at', { ascending: false }).limit(12)) : [];
@@ -732,14 +735,15 @@ async function showPlayer(mine) {
   const stats = p && !blocked ? (await db.rpc('player_stats', { player: viewing })).data : null;
   if (mine !== turn) return;
   if (!p) return screen(t('Player'), `<p class="card mut">${t('This player is no longer on GamersSpot.')}</p>`);
-  const ids = [['eFootball', p.efootball_id], ['PUBG Mobile', p.pubg_id]];
+  // Only the games this player has added an ID for.
+  const ids = GAMES.map(g => [g, gameId(p, g)]).filter(([, id]) => id);
   const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">${t('Report or block')}</button>`;
   if (blocked) return screen('@' + p.username, `<div class="card"><p>${t('You blocked this player.')}</p><button class="ghost" data-a="unblock" data-v="${p.id}">${t('Unblock')}</button></div>`);
   screen('@' + p.username, `<div class="card"><div class="row"><span class="grow mut">${t(fans.followers === 1 ? '{n} follower' : '{n} followers', { n: fans.followers })} · ${t('{n} following', { n: fans.following })}</span>
       ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${t(fans.mine ? 'Following ✓' : 'Follow')}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● ${t('Online now')}</p>`}${badgeList(stats)}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
-      ${ids.map(([g, id]) => `<div class="row"><span class="grow">${t('{game} ID', { game: g })}<br><b>${esc(id || t('not added'))}</b></span>
-        ${id ? `<button class="ghost" data-a="copy" data-v="${esc(id)}">${t('Copy')}</button>` : ''}
-        ${id && !own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">${t('Invite')}</button>` : ''}</div>`).join('')}
+      ${ids.map(([g, id]) => `<div class="row"><span class="grow">${t('{game} ID', { game: g })}<br><b>${esc(id)}</b></span>
+        <button class="ghost" data-a="copy" data-v="${esc(id)}">${t('Copy')}</button>
+        ${!own ? `<button class="ghost" data-a="invite" data-v="${p.id}" data-g="${g}">${t('Invite')}</button>` : ''}</div>`).join('')}${ids.length ? '' : `<p class="mut">${t('No game IDs added yet.')}</p>`}
       ${own ? '' : `<div class="row"><button class="btn" data-a="dm" data-v="${p.id}">${t('Message')}</button>${report}</div>`}
       <button class="ghost" data-a="shareprofile" data-v="${esc(p.username)}">${t('Share profile')}</button></div>` +
     (clips.map(c => `<article class="card"><video class="clip" controls playsinline preload="metadata" src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}#t=0.1"></video>
@@ -1006,7 +1010,7 @@ const actions = {
     if (error && error.code !== '23505') throw error;
   },
   async shareapp() {
-    await share(t('Join me on GamersSpot to find eFootball and PUBG players:'), APP_URL);
+    await share(t('Join me on GamersSpot to find players for your games:'), APP_URL);
     return false;
   },
   async shareprofile(v) {
@@ -1152,7 +1156,7 @@ document.addEventListener('submit', async e => {
       alert(t('Password changed.'));
     }
     if (form.dataset.f === 'profile') {
-      const row = { username: f.username, bio: f.bio, efootball_id: f.efootball_id.trim(), pubg_id: f.pubg_id.trim() };
+      const row = { username: f.username, bio: f.bio, ...Object.fromEntries(Object.values(GAME_IDS).map(column => [column, f[column].trim()])) };
       const isNew = !me;
       me = await run((me ? db.from('profiles').update(row).eq('id', user.id) : db.from('profiles').insert({ id: user.id, ...row })).select().single());
       if (isNew) { startPresence(); await show(); await openShared(); return; }

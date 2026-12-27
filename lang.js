@@ -29,7 +29,7 @@ const SW = {
 
   // Profile
   'Username (a-z, 0-9, _)': 'Jina la mtumiaji (a-z, 0-9, _)', 'Bio': 'Kuhusu wewe',
-  'eFootball ID': 'ID ya eFootball', 'PUBG Mobile ID': 'ID ya PUBG Mobile',
+  'Add an ID for each game you play.': 'Weka ID kwa kila mchezo unaocheza.', 'No game IDs added yet.': 'Bado hajaweka ID za michezo.',
   'Signed-in players can see your profile and game IDs.': 'Wachezaji walioingia wanaweza kuona wasifu wako na ID zako za michezo.',
   'Start': 'Anza', 'Save': 'Hifadhi', 'Profile saved ✓': 'Wasifu umehifadhiwa ✓', 'That username is taken.': 'Jina hilo limeshachukuliwa.',
   'Your account has been suspended for breaking the community rules.': 'Akaunti yako imesimamishwa kwa kuvunja kanuni za jumuiya.',
@@ -58,7 +58,7 @@ const SW = {
   'Follow': 'Fuata', 'Following ✓': 'Unafuata ✓', 'Online': 'Mtandaoni', 'Online now': 'Yuko mtandaoni',
   '{game} ID': 'ID ya {game}', 'Copy': 'Nakili', 'Copied ✓': 'Imenakiliwa ✓', 'Copy the ID:': 'Nakili ID:',
   'Invite': 'Alika', 'Share profile': 'Shiriki wasifu', 'No reels yet.': 'Bado hakuna reels.',
-  'Join me on GamersSpot to find eFootball and PUBG players:': 'Jiunge nami kwenye GamersSpot upate wachezaji wa eFootball na PUBG:',
+  'Join me on GamersSpot to find players for your games:': 'Jiunge nami kwenye GamersSpot upate wachezaji wa michezo unayocheza:',
   'Find me on GamersSpot:': 'Nipate kwenye GamersSpot:', 'Check out @{name} on GamersSpot:': 'Mtazame @{name} kwenye GamersSpot:',
   'Copy this link:': 'Nakili kiungo hiki:', 'That player is no longer on GamersSpot.': 'Mchezaji huyo hayupo tena kwenye GamersSpot.',
   'Report @{name}? Say what happened, or leave empty to skip.': 'Unamripoti @{name}? Eleza kilichotokea, au acha wazi kuruka.',
