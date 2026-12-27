@@ -58,11 +58,14 @@ const EYE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke=
 const passwordField = (placeholder, autocomplete) => `<div class="pass"><input name="password" type="password" placeholder="${t(placeholder)}" minlength="8" autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required>
   <button type="button" data-a="eye" aria-label="${t('Show password')}" aria-pressed="false">${EYE}</button></div>`;
 
+// False only for accounts that have never had a password, only Google.
+const hasPassword = () => !user.app_metadata?.providers || user.app_metadata.providers.includes('email');
+
 function authScreen() {
   screen('GamersSpot', `<form class="card" data-f="auth"><p>${t('Find players, form squads and chat.')}</p>
     <input name="email" type="email" placeholder="${t('Email')}" autocomplete="email" required>
     ${passwordField('Password (8 characters or more)', 'current-password')}
-    <button class="btn" value="in">${t('Sign in')}</button><button class="ghost" value="up">${t('Create account')}</button><button type="button" class="link" data-a="forgot">${t('Forgot password?')}</button>
+    <button class="btn" value="in">${t('Sign in')}</button><button class="ghost" value="up">${t('Create account')}</button><button type="button" class="ghost" data-a="google">${t('Continue with Google')}</button><button type="button" class="link" data-a="forgot">${t('Forgot password?')}</button>
     <label class="mut"><input type="checkbox" name="agree" style="width:auto" required> ${t('I am 18 or older and I accept the')} <a href="privacy.html">${t('privacy policy and rules')}</a>.</label>${installButton()}${langButton()}</form>`, { nav: false });
 }
 function profileFields(p = {}) {
@@ -976,6 +979,13 @@ const actions = {
   async startcup() { if (!confirm(t('Close registration and draw the matches?'))) return false; await run(db.rpc('start_tournament', { t: cup })); },
   async winner(v, el) { if (!confirm(t('Record {name} as the winner? This cannot be undone.', { name: el.dataset.n }))) return false; await run(db.rpc('set_winner', { match: v, player: el.dataset.p })); },
   async delcup() { if (!confirm(t('Delete this tournament for everyone?'))) return false; await run(db.from('tournaments').delete().eq('id', cup)); cup = null; },
+  async google() {
+    if (!$('[data-f=auth] [name=agree]').checked) throw new Error('Tick the box to confirm your age and accept the rules.');
+    // Remembered so that a failed return from Google gets the right message.
+    try { sessionStorage.setItem('google', '1'); } catch {}
+    await run(db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }));
+    return false;
+  },
   async forgot() {
     const email = $('[name=email]').value.trim();
     if (!email) { alert(t('Type your email in the box first, then tap Forgot password.')); return false; }
@@ -1166,7 +1176,7 @@ const actions = {
   askdelete() {
     openDialog(`<form data-f="delete"><b>${t('Delete your account?')}</b>
       <p class="mut">${t('This permanently removes your profile, posts, reels, stories, messages, one-to-one chats and tournaments you host. It cannot be undone.')}</p>
-      ${passwordField('Enter your password to confirm', 'current-password')}
+      ${hasPassword() ? passwordField('Enter your password to confirm', 'current-password') : `<input name="username" placeholder="${t('Type your username to confirm')}: ${esc(me.username)}" autocomplete="off" autocapitalize="none" required>`}
       <button class="btn">${t('Delete my account')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
     return false;
   },
@@ -1230,8 +1240,10 @@ document.addEventListener('submit', async e => {
       return;
     }
     if (form.dataset.f === 'delete') {
-      const { error } = await db.auth.signInWithPassword({ email: user.email, password: f.password });
-      if (error) throw new Error('That password is not right.');
+      if (hasPassword()) {
+        const { error } = await db.auth.signInWithPassword({ email: user.email, password: f.password });
+        if (error) throw new Error('That password is not right.');
+      } else if (f.username.trim().toLowerCase() !== me.username) throw new Error('That username does not match.');
       await deleteAccount();
       return;
     }
@@ -1401,7 +1413,11 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
   screen('GamersSpot', `<p class="card">${window.supabase ? 'Add your Supabase URL and publishable key to config.js.' : 'Could not load. Check your internet connection and reload.'}</p>`, { nav: false });
 } else {
   db = window.supabase.createClient(CONFIG.url, CONFIG.key);
-  if (location.hash.includes('error_code=')) alert(t('That email link has expired or was already used. Ask for a new one.'));
+  let fromGoogle = false;
+  try { fromGoogle = !!sessionStorage.getItem('google'); sessionStorage.removeItem('google'); } catch {}
+  const failed = /[#?&]error(_code)?=/.test(location.search + location.hash);
+  if (failed && fromGoogle) { history.replaceState(null, '', location.pathname); alert(t('Google sign-in did not finish. Please try again.')); }
+  else if (location.hash.includes('error_code=')) alert(t('That email link has expired or was already used. Ask for a new one.'));
   authScreen();
   // setTimeout avoids calling Supabase from inside its own auth callback.
   db.auth.onAuthStateChange((event, session) => {
