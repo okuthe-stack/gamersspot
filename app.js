@@ -27,8 +27,8 @@ async function upload(bucket, path, body, options, full) {
   if (error) throw /row-level security/i.test(error.message) ? new Error(full) : error;
 }
 const oops = e => alert(errorText(e.message || 'Something went wrong. Check your connection.'));
-// Shows the other language's name, so it can be found by someone who cannot read this one.
-const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${lang === 'sw' ? 'English' : 'Kiswahili'}</button>`;
+// Opens the list of languages. Each is written in its own words, so it can be found by someone who cannot read the current one.
+const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${LANGS[lang].name} ▾</button>`;
 let shownBar = '';
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
   $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}${chat && !chat.group ? avatar(chat.photo, chat.name.slice(1), 36) : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
@@ -133,7 +133,7 @@ async function show() {
     chats.sort((a, b) => latest(b).localeCompare(latest(a)));
     screen(t('Chats'), `<form class="card" data-f="squad"><b>${t('New squad')}</b><input name="name" maxlength="40" placeholder="${t('Squad name')}" required>
       <input name="players" placeholder="${t('Usernames, separated by commas')}" autocapitalize="none" required><button class="btn">${t('Create squad')}</button></form>` +
-      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : avatar(photoOf(c), title(c).slice(1), 40)}<b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(c.messages[0]?.body === PHOTO ? t(PHOTO) : c.messages[0]?.body.slice(0, 60) || t('No messages yet'))}</p></button>`).join('')
+      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : avatar(photoOf(c), title(c).slice(1), 40)}<b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(chatPreview(c.messages[0]?.body))}</p></button>`).join('')
         || `<p class="card mut">${t('No chats yet. Message someone from Find.')}</p>`));
   } else {
     const blocked = await run(db.from('blocks').select('blocked'));
@@ -189,6 +189,7 @@ async function startNote(hold) {
   if (note || !chat) return;
   const type = window.MediaRecorder && navigator.mediaDevices?.getUserMedia && NOTE_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime));
   if (!type) throw new Error('This browser cannot record audio.');
+  $('.picker')?.remove();
   const current = note = { chat: chat.id, hold, locked: !hold, ext: type[1], mime: type[0].split(';')[0], parts: [] };
   drawRecorder();
   const asked = Date.now();
@@ -303,7 +304,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('pointermove', e => {
   if (note?.hold?.id !== e.pointerId) return;
-  if (e.clientX - note.hold.x < -90) dropNote();
+  if ((e.clientX - note.hold.x) * (rtl() ? -1 : 1) < -90) dropNote();
   else if (e.clientY - note.hold.y < -70) lockNote();
 });
 document.addEventListener('pointerup', e => { if (note?.hold?.id === e.pointerId) finishNote('send'); });
@@ -347,12 +348,12 @@ async function showChat(mine) {
   const draft = $('#text')?.value || '';
   // Voice notes already on screen are kept, so one that is playing does not stop.
   const players = [...document.querySelectorAll('#main audio')];
-  screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('Delete message')}">⋯</button>` : ''}</div>`).join('')}</div>`, {
+  screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}${sticker(m.body) ? ' stuck' : ''}">${chat.group && m.sender !== user.id
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : sticker(m.body) || esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('Delete message')}">⋯</button>` : ''}</div>`).join('')}</div>`, {
     nav: false,
     action: chat.group ? `<button class="ghost" data-a="leave">${t('Leave')}</button>`
       : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`,
-    bar: `<form class="composer" data-f="msg" data-chat="${chat.id}"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="round send" aria-label="${t('Send')}">${SEND}</button><button type="button" class="round mic" aria-label="${t('Record a voice note')}">${MIC}</button></form>`
+    bar: `<form class="composer" data-f="msg" data-chat="${chat.id}"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><button type="button" class="ghost attach" data-a="picker" aria-label="${t('Emojis and stickers')}">😊</button><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="round send" aria-label="${t('Send')}">${SEND}</button><button type="button" class="round mic" aria-label="${t('Record a voice note')}">${MIC}</button></form>`
   });
   $('#text').value = draft;
   for (const player of players) $(`#main audio[data-path="${player.dataset.path}"]`)?.replaceWith(player);
@@ -561,7 +562,7 @@ viewer.addEventListener('pointerup', e => {
   const quick = Date.now() - holdStart < 300;
   holdStart = 0;
   resumeStory();
-  if (quick && e.target.closest('.slide')) stepStory(e.clientX - viewer.getBoundingClientRect().left < viewer.clientWidth / 3 ? -1 : 1);
+  if (quick && e.target.closest('.slide')) stepStory((rtl() ? viewer.getBoundingClientRect().right - e.clientX : e.clientX - viewer.getBoundingClientRect().left) < viewer.clientWidth / 3 ? -1 : 1);
 });
 viewer.addEventListener('pointercancel', () => { holdStart = 0; resumeStory(); });
 viewer.addEventListener('contextmenu', e => e.preventDefault());
@@ -912,8 +913,15 @@ const actions = {
   },
   notnow() { hideInstall(); $('.install')?.remove(); return false; },
   lang() {
-    lang = lang === 'sw' ? 'en' : 'sw';
+    openDialog(`<b>🌍 ${t('Choose language')}</b><div class="langs">${Object.entries(LANGS).map(([code, l]) =>
+      `<button type="button" class="ghost" data-a="setlang" data-v="${code}" lang="${code}" dir="auto" aria-pressed="${code === lang}">${l.name}${code === lang ? ' ✓' : ''}</button>`).join('')}</div>
+      <button type="button" class="link" data-a="close">${t('Close')}</button>`);
+    return false;
+  },
+  setlang(code) {
+    lang = code;
     saveLanguage();
+    dialog.close();
     if (user) return;
     // The sign-in screen is rebuilt, so keep what was already typed.
     const typed = [...document.querySelectorAll('[data-f=auth] input')].map(i => [i.name, i.value, i.checked]);
@@ -1047,6 +1055,27 @@ const actions = {
     return false;
   },
   close() { dialog.close(); return false; },
+  picker() {
+    if ($('.picker')) $('.picker').remove();
+    else {
+      const panel = Object.assign(document.createElement('div'), { className: 'picker', innerHTML: pickerHtml('emojis') });
+      $('#bar').prepend(panel);
+      $('#main').scrollTop = $('#main').scrollHeight;
+    }
+    return false;
+  },
+  pickertab(tab) { $('.picker').innerHTML = pickerHtml(tab); return false; },
+  emoji(v) {
+    const box = $('#text');
+    // The box is not focused, so the phone keyboard does not jump up over the emojis.
+    if (box.value.length + v.length <= box.maxLength) box.setRangeText(v, box.selectionStart, box.selectionEnd, 'end');
+    return false;
+  },
+  async sendsticker(id) {
+    const to = chat.id;
+    $('.picker')?.remove();
+    await run(db.from('messages').insert({ chat_id: to, body: `[sticker:${id}]` }));
+  },
   async follow(v, el) {
     el.disabled = true;
     const { error } = el.dataset.on === '1'
@@ -1143,6 +1172,8 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   try { if (await actions[el.dataset.a](el.dataset.v, el) !== false) await show(); } catch (err) { oops(err); }
 });
+// Typing again puts the emoji panel away, to leave room for the keyboard.
+document.addEventListener('focusin', e => { if (e.target.id === 'text') $('.picker')?.remove(); });
 // A chosen photo is shown first, so nothing is sent by accident.
 document.addEventListener('change', e => {
   if (e.target.id !== 'pick' || !e.target.files[0] || !chat) return;

@@ -1,3 +1,6 @@
+// The wording for every language, the same file the app uses.
+importScripts('langs.js');
+
 // Network first, with the last copy of the app's own files as a fallback. Database traffic is never cached.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
@@ -11,20 +14,14 @@ self.addEventListener('fetch', e => {
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 
-// The server writes the alert in English. It is put into Swahili here if the app is set to it.
-const SWAHILI = {
-  'sent you a message': 'amekutumia ujumbe', 'added you to a squad': 'amekuongeza kwenye kikosi', 'liked your reel': 'amependa reel yako',
-  'commented on your reel': 'ametoa maoni kwenye reel yako', 'updated a tournament you joined': 'amesasisha mashindano uliyojiunga nayo',
-  'reported a player': 'ameripoti mchezaji', 'started following you': 'ameanza kukufuata', 'shared a new post': 'amechapisha posti mpya',
-  'shared a new reel': 'amechapisha reel mpya', 'invited you to play': 'amekualika mcheze', 'accepted your invite': 'amekubali mwaliko wako',
-  'sent you an update': 'amekutumia taarifa'
-};
+// The server writes the alert in English. It is put into the app's language here.
 async function translated(body) {
-  let swahili = false;
-  try { swahili = await (await (await caches.open('gs-lang')).match('lang'))?.text() === 'sw'; } catch {}
-  if (!body) return swahili ? 'Una arifa mpya' : 'You have a new notification';
+  let code;
+  try { code = await (await (await caches.open('gs-lang')).match('lang'))?.text(); } catch {}
+  const words = DICT[code] || {};
+  if (!body) return words['You have a new notification'] || 'You have a new notification';
   const [, name, rest] = /^(@\S+) (.*)$/.exec(body) || [];
-  return swahili && SWAHILI[rest] ? `${name} ${SWAHILI[rest]}` : body;
+  return words[rest] ? `${name} ${words[rest]}` : body;
 }
 
 self.addEventListener('push', e => {

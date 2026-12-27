@@ -14,7 +14,7 @@ input,textarea,select{width:100%;min-width:0;background:var(--bg);border:1px sol
 .card{background:var(--card);margin:10px;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
 .mut{color:var(--mut);font-size:13px}.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
-.item{width:100%;text-align:left;background:var(--card);border:0;border-bottom:1px solid var(--line);padding:12px 14px}
+.item{width:100%;text-align:start;background:var(--card);border:0;border-bottom:1px solid var(--line);padding:12px 14px}
 .msgs{padding:12px;display:flex;flex-direction:column;gap:6px}
 .m{background:var(--card);border-radius:14px;padding:7px 11px;max-width:80%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
 .m.me{background:var(--me);align-self:flex-end}
@@ -24,8 +24,8 @@ input,textarea,select{width:100%;min-width:0;background:var(--bg);border:1px sol
 .reels{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;background:#000}
 .reel{height:100%;scroll-snap-align:start;position:relative;color:#fff;overflow:hidden}
 .reel video{width:100%;height:100%;object-fit:contain}
-.reel .cap{position:absolute;left:12px;right:96px;bottom:14px;text-shadow:0 1px 3px #000;overflow-wrap:anywhere}
-.reel .side{position:absolute;right:10px;bottom:14px;display:flex;flex-direction:column;gap:9px}
+.reel .cap{position:absolute;inset-inline-start:12px;inset-inline-end:96px;bottom:14px;text-shadow:0 1px 3px #000;overflow-wrap:anywhere}
+.reel .side{position:absolute;inset-inline-end:10px;bottom:14px;display:flex;flex-direction:column;gap:9px}
 .reel .side button{background:#000a;color:#fff;border:0;border-radius:20px;padding:9px 12px}
 dialog{margin:auto;width:min(94vw,440px);max-height:80dvh;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:14px}
 dialog::backdrop{background:#0009}
@@ -35,14 +35,14 @@ dialog form{display:flex;flex-direction:column;gap:10px}
 
 /* Notifications */
 .bell{position:relative}
-.count{background:#d93025;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:0 6px;margin-left:4px}
-.card.new{border-left:4px solid var(--acc)}
+.count{background:#d93025;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:0 6px;margin-inline-start:4px}
+.card.new{border-inline-start:4px solid var(--acc)}
 
 /* Five tabs on narrow phones */
 nav{gap:2px;padding-inline:4px}
 nav button{white-space:nowrap;font-size:12px}
 nav button i{display:block;font-style:normal;font-size:18px;line-height:1.3}
-nav .count{margin-left:2px;padding:0 4px}
+nav .count{margin-inline-start:2px;padding:0 4px}
 
 /* Stories */
 .stories{display:flex;gap:12px;overflow-x:auto;padding:12px 10px 0}
@@ -53,7 +53,7 @@ nav .count{margin-left:2px;padding:0 4px}
 .storytext{margin:14px 0;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* Story photo quoted in a chat reply */
-.quoted{display:block;width:150px;max-width:100%;max-height:200px;object-fit:cover;border-radius:8px;margin-bottom:6px;border-left:4px solid var(--acc)}
+.quoted{display:block;width:150px;max-width:100%;max-height:200px;object-fit:cover;border-radius:8px;margin-bottom:6px;border-inline-start:4px solid var(--acc)}
 
 /* Story circles and full-screen player */
 .story span{overflow:hidden}
@@ -82,13 +82,13 @@ nav .count{margin-left:2px;padding:0 4px}
 
 /* Show or hide password. A line through the eye means the password is hidden. */
 .pass{position:relative}
-.pass input{padding-right:46px}
-.pass button{position:absolute;right:4px;top:0;bottom:0;width:40px;display:grid;place-items:center;background:none;border:0;color:var(--mut)}
+.pass input{padding-inline-end:46px}
+.pass button{position:absolute;inset-inline-end:4px;top:0;bottom:0;width:40px;display:grid;place-items:center;background:none;border:0;color:var(--mut)}
 .pass button[aria-pressed=true]{color:var(--acc)}
 .pass button[aria-pressed=true] .slash{display:none}
 
 /* Player search and profiles */
-.name{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-align:left}
+.name{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-align:start}
 .clip{width:100%;max-height:60vh;background:#000;border-radius:10px}
 
 /* Photos in chat */
@@ -98,10 +98,10 @@ nav .count{margin-left:2px;padding:0 4px}
 .full{display:block;width:100%;max-height:60vh;object-fit:contain}
 
 /* Delete your own message */
-.more{display:block;margin:2px -4px -4px auto;background:none;border:0;color:inherit;opacity:.55;padding:0 6px;font-size:16px;line-height:1}
+.more{display:block;margin-block:2px -4px;margin-inline:auto -4px;background:none;border:0;color:inherit;opacity:.55;padding:0 6px;font-size:16px;line-height:1}
 
 /* Online and typing status */
-.dot{display:none;width:9px;height:9px;border-radius:50%;background:#2ecc71;margin-left:6px}
+.dot{display:none;width:9px;height:9px;border-radius:50%;background:#2ecc71;margin-inline-start:6px}
 .dot.on{display:inline-block}
 .here{display:none}.here.on{display:block;color:#1e9e57}
 #sub{display:block;font-size:12px;font-weight:400;color:var(--mut)}
@@ -110,7 +110,7 @@ nav .count{margin-left:2px;padding:0 4px}
 .badges{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .badges span{border:1px solid var(--line);border-radius:10px;padding:4px 10px;font-size:13px}
 .badges small{display:block;color:var(--mut);font-size:11px}
-.card.rank{flex-direction:row;align-items:center;gap:10px}.rank .grow{flex:1;text-align:left}
+.card.rank{flex-direction:row;align-items:center;gap:10px}.rank .grow{flex:1;text-align:start}
 .composer input#text{min-width:0}
 dialog audio,.m audio{display:block;width:230px;max-width:100%;margin:4px 0}
 #bar{position:relative}
@@ -120,19 +120,44 @@ dialog audio,.m audio{display:block;width:230px;max-width:100%;margin:4px 0}
 .composer input:not(:placeholder-shown)~.mic{display:none}
 .mic{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative;z-index:2}
 .composer .mic.rec{background:#d93025;transform:scale(1.35)}
-.recording{position:absolute;left:0;top:0;bottom:0;right:64px;background:var(--card);display:flex;align-items:center;gap:10px;padding:0 12px;z-index:1}
-.recording.locked{right:0;z-index:3}
+.recording{position:absolute;inset-inline-start:0;top:0;bottom:0;inset-inline-end:64px;background:var(--card);display:flex;align-items:center;gap:10px;padding:0 12px;z-index:1}
+.recording.locked{inset-inline-end:0;z-index:3}
 .recording .grow{flex:1;text-align:center}
 .live{color:#d93025}
-.lockhint{position:absolute;right:-58px;bottom:100%;margin-bottom:14px;width:44px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:8px 0;font-size:13px;line-height:1.3}
-.hint{position:absolute;right:8px;bottom:100%;margin-bottom:6px;background:#222;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;max-width:80%}
-dialog ol{margin:10px 0;padding-left:20px;line-height:1.8}
+.lockhint{position:absolute;inset-inline-end:-58px;bottom:100%;margin-bottom:14px;width:44px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:8px 0;font-size:13px;line-height:1.3}
+.hint{position:absolute;inset-inline-end:8px;bottom:100%;margin-bottom:6px;background:#222;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;max-width:80%}
+dialog ol{margin:10px 0;padding-inline-start:20px;line-height:1.8}
 .avatar{display:inline-grid;place-items:center;flex:none;border-radius:50%;overflow:hidden;background:var(--line);font-weight:700;vertical-align:middle}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .who{display:flex;align-items:center;gap:8px}
-.item .avatar{margin-right:8px}
+.item .avatar{margin-inline-end:8px}
 .bigphoto{display:flex;justify-content:center;background:none;border:0;padding:0}
 .card.mine{align-items:center}
 .pickphoto{cursor:pointer;text-align:center}
 .pickphoto.busy{opacity:.5;pointer-events:none}
-#top .avatar{margin-right:2px}
+#top .avatar{margin-inline-end:2px}
+
+/* Names and typed text take their own direction, whatever the app's language */
+h1,b,.name,.m,.wrap,.cap,.comment span,.storytext,#viewer .slide p,input,textarea{unicode-bidi:plaintext}
+[dir=rtl] .send svg,[dir=rtl] [data-rec=send] svg{transform:scaleX(-1)}
+
+/* Language list */
+.langs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.langs button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:700}
+
+/* Emojis and stickers */
+.picker{background:var(--card);border-top:1px solid var(--line)}
+.picker .tabs{display:flex;gap:6px;padding:8px 10px 0}
+.picker .tabs button{flex:1}
+.picker .tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:700}
+.picker .grid{display:grid;gap:4px;padding:8px 10px;height:200px;overflow-y:auto;align-content:start}
+.picker .emojis{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
+.picker .emojis button{background:none;border:0;font-size:25px;line-height:40px}
+.picker .stickers{grid-template-columns:repeat(3,1fr);gap:8px}
+.picker .stickers button{background:none;border:0;padding:0}
+.sticker{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:128px;max-width:100%;min-height:112px;padding:8px;border-radius:28px;border:4px solid #fff;box-shadow:0 2px 6px #0004;color:#fff;font-weight:800;text-align:center;line-height:1.2;overflow-wrap:anywhere;text-shadow:0 1px 2px #0008}
+.sticker i{font-style:normal;font-size:48px;line-height:1.1;text-shadow:none}
+.picker .sticker{width:100%;min-height:92px;font-size:12px;border-width:3px;border-radius:20px}
+.picker .sticker i{font-size:34px}
+.m.stuck{background:none;padding:2px 0}
+.sticker span{unicode-bidi:plaintext}
