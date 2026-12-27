@@ -140,7 +140,7 @@ async function show() {
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen(t('My profile'), `<div class="card mine">${avatar(me.avatar_path, me.username, 112)}<label class="ghost pickphoto">📷 ${t(me.avatar_path ? 'Change photo' : 'Add photo')}<input id="avatarpick" type="file" accept="image/*" hidden></label>${me.avatar_path ? `<button type="button" class="link" data-a="nophoto">${t('Remove photo')}</button>` : ''}</div><form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${installButton()}${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button></div>` +
+    screen(t('My profile'), `<div class="card mine">${avatar(me.avatar_path, me.username, 112)}<label class="ghost pickphoto">📷 ${t(me.avatar_path ? 'Change photo' : 'Add photo')}<input id="avatarpick" type="file" accept="image/*" hidden></label>${me.avatar_path ? `<button type="button" class="link" data-a="nophoto">${t('Remove photo')}</button>` : ''}</div><form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${installButton()}${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button><button class="ghost" data-a="feedback">💬 ${t('Send feedback')}</button></div>` +
       `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> ${t('Show when I am online or typing')}</label></div>` + (status.admin ? `<div class="card"><button class="btn" data-a="tab" data-v="mod">${t('Moderation')}</button></div>` : '') +
       (names.length ? `<div class="card"><b>${t('Blocked players')}</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">${t('Unblock')}</button></div>`).join('')}</div>` : '') +
       `<div class="card"><a href="privacy.html">${t('Privacy policy and rules')}</a><button class="ghost" data-a="signout">${t('Sign out')}</button><button class="link" data-a="askdelete">${t('Delete my account')}</button></div>`);
@@ -795,13 +795,16 @@ async function showPlayer(mine) {
 // Moderation. The database checks that the caller is an admin, so hiding the button is not the protection.
 async function showModeration(mine) {
   const { reports, banned } = await run(db.rpc('mod_overview'));
+  const notes = await run(db.from('feedback').select('id,body,created_at,profiles(username)').order('created_at', { ascending: false }).limit(50));
   if (mine !== turn) return;
   screen(t('Moderation'), (reports.map(r => `<article class="card"><p><b>@${esc(r.reporter_name)}</b> ${t('reported')} <b>@${esc(r.reported_name)}</b>${r.banned ? ` (${t('suspended')})` : ''}</p>
       <p class="wrap">${esc(r.reason)}</p><p class="mut">${new Date(r.created_at).toLocaleString(locale())}</p>
       <div class="row"><button class="btn" data-a="modview" data-v="${r.reported}" data-n="${esc(r.reported_name)}">${t('See their content')}</button>
       ${r.banned ? '' : `<button class="ghost" data-a="modban" data-v="${r.reported}" data-n="${esc(r.reported_name)}">${t('Suspend')}</button>`}
       <button class="ghost" data-a="moddismiss" data-v="${r.id}">${t('Done')}</button></div></article>`).join('') || `<p class="card mut">${t('No reports waiting.')}</p>`) +
-    (banned.length ? `<div class="card"><b>${t('Suspended players')}</b>${banned.map(p => `<div class="row"><span class="grow">@${esc(p.username)}</span><button class="ghost" data-a="modunban" data-v="${p.id}">${t('Lift')}</button></div>`).join('')}</div>` : ''));
+    (banned.length ? `<div class="card"><b>${t('Suspended players')}</b>${banned.map(p => `<div class="row"><span class="grow">@${esc(p.username)}</span><button class="ghost" data-a="modunban" data-v="${p.id}">${t('Lift')}</button></div>`).join('')}</div>` : '') +
+    `<div class="card"><b>💬 ${t('Feedback')}</b></div>` + (notes.map(f => `<article class="card"><p><b>@${esc(f.profiles.username)}</b></p><p class="wrap">${esc(f.body)}</p>
+      <p class="mut">${new Date(f.created_at).toLocaleString(locale())}</p><button class="ghost" data-a="feedbackdone" data-v="${f.id}">${t('Done')}</button></article>`).join('') || `<p class="card mut">${t('No feedback yet.')}</p>`));
 }
 const BUCKET = { reel: 'clips', story: 'stories', photo: 'avatars' };
 async function showPlayerContent(player, name) {
@@ -1154,6 +1157,12 @@ const actions = {
   },
   async modunban(v) { await run(db.rpc('mod_unban', { player: v })); },
   async moddismiss(v) { await run(db.rpc('mod_dismiss', { report: Number(v) })); },
+  feedback() {
+    openDialog(`<form data-f="feedback"><b>${t('Send feedback')}</b><textarea name="body" maxlength="1000" rows="5" placeholder="${t('Tell us what is broken or what you would like to see.')}" required></textarea>
+      <button class="btn">${t('Send')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
+    return false;
+  },
+  async feedbackdone(v) { await run(db.from('feedback').delete().eq('id', Number(v))); },
   askdelete() {
     openDialog(`<form data-f="delete"><b>${t('Delete your account?')}</b>
       <p class="mut">${t('This permanently removes your profile, posts, reels, stories, messages, one-to-one chats and tournaments you host. It cannot be undone.')}</p>
@@ -1322,6 +1331,12 @@ document.addEventListener('submit', async e => {
       if (button) button.textContent = t('Sending…');
       await sendNote(note);
       dialog.close();
+    }
+    if (form.dataset.f === 'feedback') {
+      if (!f.body.trim()) throw new Error('Write something first.');
+      await run(db.from('feedback').insert({ body: f.body.trim() }));
+      dialog.close();
+      alert(t('Thank you. Your feedback was sent.'));
     }
     if (form.dataset.f === 'msg') {
       await run(db.from('messages').insert({ chat_id: chat.id, body: f.body.trim() }));
