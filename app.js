@@ -31,7 +31,7 @@ const oops = e => alert(errorText(e.message || 'Something went wrong. Check your
 const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${lang === 'sw' ? 'English' : 'Kiswahili'}</button>`;
 let shownBar = '';
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
-  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
+  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}${chat && !chat.group ? avatar(chat.photo, chat.name.slice(1), 36) : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
   // Left alone when unchanged, so a new message does not interrupt typing or recording.
   if (bar !== shownBar) $('#bar').innerHTML = shownBar = bar;
@@ -88,7 +88,7 @@ async function show() {
     <a href="privacy.html">${t('Privacy policy and rules')}</a>${langButton()}<button class="ghost" data-a="signout">${t('Sign out')}</button></div>`, { nav: false });
   if (chat) return showChat(mine);
   if (tab === 'find') {
-    let query = db.from('posts').select(`id,game,body,author,created_at,edited_at,profiles(username,${ID_COLUMNS})`);
+    let query = db.from('posts').select(`id,game,body,author,created_at,edited_at,profiles(username,avatar_path,${ID_COLUMNS})`);
     if (game !== 'All') query = query.eq('game', game);
     if (onlyFollowed) query = query.in('author', (await run(db.from('follows').select('followed').eq('follower', user.id))).map(f => f.followed));
     const posts = await run(query.order('created_at', { ascending: false }).limit(50));
@@ -99,9 +99,9 @@ async function show() {
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('');
-    screen(t('Find players'), storyRow() + installCard() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
+    screen('GamersSpot', storyRow() + installCard() + `<div class="card"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button></div><div class="card"><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
-      (posts.map(p => `<article class="card"><div>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></div><p class="wrap">${esc(p.body)}</p>
+      (posts.map(p => `<article class="card"><div class="who">${avatar(p.profiles.avatar_path, p.profiles.username, 36)}<span>${nameLink(p.author, p.profiles.username)} <b>· ${esc(p.game)}</b></span></div><p class="wrap">${esc(p.body)}</p>
         <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${p.edited_at ? t('edited') + ' · ' : ''}${t('Game ID')}: ${esc(gameId(p.profiles, p.game) || t('not added'))}</p>
         <div class="row">${p.author === user.id
           ? `<button class="ghost" data-a="editpost" data-v="${p.id}">${t('Edit')}</button><button class="ghost" data-a="delpost" data-v="${p.id}">${t('Delete')}</button>`
@@ -126,21 +126,21 @@ async function show() {
   } else if (tab === 'mod') {
     await showModeration(mine);
   } else if (tab === 'chats') {
-    const chats = await run(db.from('chats').select('id,name,is_group,created_at,chat_members(user_id,profiles(username)),messages(body,created_at)')
+    const chats = await run(db.from('chats').select('id,name,is_group,created_at,chat_members(user_id,profiles(username,avatar_path)),messages(body,created_at)')
       .order('created_at', { referencedTable: 'messages', ascending: false }).limit(1, { referencedTable: 'messages' }));
     if (mine !== turn) return;
     const latest = c => c.messages[0]?.created_at || c.created_at;
     chats.sort((a, b) => latest(b).localeCompare(latest(a)));
     screen(t('Chats'), `<form class="card" data-f="squad"><b>${t('New squad')}</b><input name="name" maxlength="40" placeholder="${t('Squad name')}" required>
       <input name="players" placeholder="${t('Usernames, separated by commas')}" autocapitalize="none" required><button class="btn">${t('Create squad')}</button></form>` +
-      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}"><b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(c.messages[0]?.body === PHOTO ? t(PHOTO) : c.messages[0]?.body.slice(0, 60) || t('No messages yet'))}</p></button>`).join('')
+      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : avatar(photoOf(c), title(c).slice(1), 40)}<b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(c.messages[0]?.body === PHOTO ? t(PHOTO) : c.messages[0]?.body.slice(0, 60) || t('No messages yet'))}</p></button>`).join('')
         || `<p class="card mut">${t('No chats yet. Message someone from Find.')}</p>`));
   } else {
     const blocked = await run(db.from('blocks').select('blocked'));
     const names = blocked.length ? await run(db.from('profiles').select('id,username').in('id', blocked.map(b => b.blocked))) : [];
     const phone = await pushCard();
     if (mine !== turn) return;
-    screen(t('My profile'), `<form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${installButton()}${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button></div>` +
+    screen(t('My profile'), `<div class="card mine">${avatar(me.avatar_path, me.username, 112)}<label class="ghost pickphoto">📷 ${t(me.avatar_path ? 'Change photo' : 'Add photo')}<input id="avatarpick" type="file" accept="image/*" hidden></label>${me.avatar_path ? `<button type="button" class="link" data-a="nophoto">${t('Remove photo')}</button>` : ''}</div><form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form><div class="card">${installButton()}${langButton()}</div>` + phone + `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button></div>` +
       `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> ${t('Show when I am online or typing')}</label></div>` + (status.admin ? `<div class="card"><button class="btn" data-a="tab" data-v="mod">${t('Moderation')}</button></div>` : '') +
       (names.length ? `<div class="card"><b>${t('Blocked players')}</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">${t('Unblock')}</button></div>`).join('')}</div>` : '') +
       `<div class="card"><a href="privacy.html">${t('Privacy policy and rules')}</a><button class="ghost" data-a="signout">${t('Sign out')}</button><button class="link" data-a="askdelete">${t('Delete my account')}</button></div>`);
@@ -149,6 +149,7 @@ async function show() {
 const others = c => c.chat_members.filter(m => m.user_id !== user.id);
 const title = c => c.is_group ? c.name : '@' + (others(c)[0]?.profiles.username || t('player'));
 const other = c => c.is_group ? '' : others(c)[0]?.user_id || '';
+const photoOf = c => c.is_group ? '' : others(c)[0]?.profiles.avatar_path || '';
 
 // Photos in chat are private, so each one is opened with a link that expires. Links are reused
 // while they last, so redrawing the chat does not download the photos again.
@@ -368,13 +369,13 @@ dialog.addEventListener('close', () => { if (note?.preview && !dialog.open) note
 
 async function showReels(mine) {
   // clips links to profiles two ways (author and likes), so the author link is named.
-  const clips = await run(db.from('clips').select('id,game,caption,edited_at,path,author,profiles!clips_author_fkey(username),clip_likes(user_id),clip_comments(count)')
+  const clips = await run(db.from('clips').select('id,game,caption,edited_at,path,author,profiles!clips_author_fkey(username,avatar_path),clip_likes(user_id),clip_comments(count)')
     .order('created_at', { ascending: false }).limit(20));
   if (mine !== turn) return;
   screen(t('Reels'), clips.length ? `<div class="reels">${clips.map(c => {
     const liked = c.clip_likes.some(l => l.user_id === user.id), name = esc(c.profiles.username);
     return `<section class="reel"><video data-src="${esc(db.storage.from('clips').getPublicUrl(c.path).data.publicUrl)}" loop playsinline preload="none" ${muted ? 'muted' : ''}></video>
-      <div class="cap">${nameLink(c.author, c.profiles.username)} <b>· ${esc(c.game)}</b><br><span data-caption="${c.id}">${esc(c.caption)}</span> <small data-edited="${c.id}">${c.edited_at ? t('edited') : ''}</small></div>
+      <div class="cap">${avatar(c.profiles.avatar_path, c.profiles.username, 32)} ${nameLink(c.author, c.profiles.username)} <b>· ${esc(c.game)}</b><br><span data-caption="${c.id}">${esc(c.caption)}</span> <small data-edited="${c.id}">${c.edited_at ? t('edited') : ''}</small></div>
       <div class="side"><button data-a="like" data-v="${c.id}" data-on="${liked ? 1 : 0}" data-count="${c.clip_likes.length}" aria-label="${t('Like')}">${liked ? '❤️' : '🤍'} ${c.clip_likes.length}</button>
       <button data-a="comments" data-v="${c.id}" aria-label="${t('Comments')}">💬 ${c.clip_comments[0]?.count || 0}</button>
       <button data-a="sound" aria-label="${t('Sound on or off')}">${muted ? '🔇' : '🔊'}</button>
@@ -450,11 +451,13 @@ async function showCup(mine) {
 let boardGame = 'All';
 async function showBoard(mine) {
   const list = await run(db.rpc('leaderboard', { game_name: boardGame === 'All' ? null : boardGame }));
+  // The ranking holds names only, so the photos are fetched alongside.
+  const photos = new Map((list.length ? await run(db.from('profiles').select('id,avatar_path').in('id', list.map(p => p.id))) : []).map(p => [p.id, p.avatar_path]));
   if (mine !== turn) return;
   const place = i => ['🥇', '🥈', '🥉'][i] || `${i + 1}.`;
   screen(t('Leaderboard'), `<div class="card"><select id="boardgame" aria-label="${t('Game')}">${['All', ...GAMES].map(g => `<option value="${g}" ${g === boardGame ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('')}</select>
     <p class="mut">${t('Counts finished tournaments with 4 or more players.')}</p></div>` +
-    (list.map((p, i) => `<div class="card rank"><b>${place(i)}</b><span class="grow">${nameLink(p.id, p.username)}</span><span class="mut">🏆 ${p.titles} · ${t('Match wins: {n}', { n: p.wins })}</span></div>`).join('')
+    (list.map((p, i) => `<div class="card rank"><b>${place(i)}</b>${avatar(photos.get(p.id), p.username, 32)}<span class="grow">${nameLink(p.id, p.username)}</span><span class="mut">🏆 ${p.titles} · ${t('Match wins: {n}', { n: p.wins })}</span></div>`).join('')
       || `<p class="card mut">${t('No results yet. Finish a tournament to get on the board.')}</p>`));
 }
 const BADGES = [
@@ -474,7 +477,7 @@ function badgeList(stats) {
 let stories = null;
 async function loadStories() {
   // If stories.sql has not been run yet, Find still works and the row is hidden.
-  const { data, error } = await db.from('stories').select('id,author,body,path,created_at,profiles(username)').order('created_at').limit(200);
+  const { data, error } = await db.from('stories').select('id,author,body,path,created_at,profiles(username,avatar_path)').order('created_at').limit(200);
   if (error) { stories = null; return; }
   const expired = s => Date.now() - new Date(s.created_at) > 86400000;
   stories = data.filter(s => !expired(s));
@@ -505,7 +508,7 @@ function storyRow() {
   return `<div class="stories"><button class="story add" data-a="newstory"><span>+</span>${t('Add story')}</button>${storyAuthors().map(id => {
     const mine = stories.filter(s => s.author === id), name = mine[0].profiles.username;
     const photo = [...mine].reverse().find(s => s.path);
-    return `<button class="story ${mine.every(s => seen.includes(s.id)) ? 'seen' : ''}" data-a="story" data-v="${id}"><span>${photo ? `<img src="${esc(photoUrl(photo.path))}" alt="">` : esc(name[0].toUpperCase())}</span>${id === user.id ? t('Your story') : esc(name)}</button>`;
+    return `<button class="story ${mine.every(s => seen.includes(s.id)) ? 'seen' : ''}" data-a="story" data-v="${id}"><span>${photo ? `<img src="${esc(photoUrl(photo.path))}" alt="">` : mine[0].profiles.avatar_path ? `<img src="${esc(avatarUrl(mine[0].profiles.avatar_path))}" alt="">` : esc(name[0].toUpperCase())}</span>${id === user.id ? t('Your story') : esc(name)}</button>`;
   }).join('')}</div>`;
 }
 
@@ -704,6 +707,42 @@ async function deleteAccount() {
   await db.auth.signOut({ scope: 'local' });
   alert(t('Your account has been deleted.'));
 }
+// Profile photos. Without one, the first letter of the name is shown.
+const avatarUrl = path => db.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+const avatar = (path, name, size) => `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 2.2)}px">${path
+  ? `<img src="${esc(avatarUrl(path))}" alt="" loading="lazy">` : esc((name || '?')[0].toUpperCase())}</span>`;
+// Cuts the middle square out of a picture and shrinks it, so photos stay small.
+async function squarePhoto(file) {
+  let image;
+  try { image = await createImageBitmap(file); } catch { throw new Error('Could not read that photo'); }
+  const side = Math.min(image.width, image.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(400, side);
+  canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  return new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error('Could not read that photo')), 'image/jpeg', 0.85));
+}
+// A new file name each time, so phones do not keep showing the old picture.
+async function setPhoto(file) {
+  const folder = db.storage.from('avatars');
+  // Anything but the photo in use is left over, and would count against the limit.
+  const files = await run(folder.list(user.id, { limit: 20 }));
+  const spare = files.map(f => `${user.id}/${f.name}`).filter(path => path !== me.avatar_path);
+  if (spare.length) await run(folder.remove(spare));
+  const path = file ? `${user.id}/${Date.now()}.jpg` : null;
+  if (file) await upload('avatars', path, await squarePhoto(file), { contentType: 'image/jpeg', cacheControl: '31536000' }, 'The photo could not be saved. Try again.');
+  const old = me.avatar_path;
+  const { data, error } = await db.from('profiles').update({ avatar_path: path }).eq('id', user.id).select().single();
+  if (error) { if (path) await folder.remove([path]); throw error; }
+  me = data;
+  if (old) await folder.remove([old]);
+}
+document.addEventListener('change', e => {
+  if (e.target.id !== 'avatarpick' || !e.target.files[0]) return;
+  const label = e.target.closest('label');
+  label.classList.add('busy');
+  setPhoto(e.target.files[0]).then(show).catch(oops).finally(() => label.classList.remove('busy'));
+});
+
 // Player search and profiles
 const nameLink = (id, username) => `<button class="name" data-a="profile" data-v="${id}">@${esc(username)}</button>`;
 // Only the results are redrawn while typing, so the keyboard stays open.
@@ -718,15 +757,15 @@ async function findPlayers() {
   const number = ++searches;
   let list = [];
   // An underscore would otherwise match any character.
-  if (seek) list = await run(db.from('profiles').select('id,username,bio').ilike('username', `%${seek.replace(/_/g, '\\_')}%`).neq('id', user.id).order('username').limit(20));
+  if (seek) list = await run(db.from('profiles').select('id,username,bio,avatar_path').ilike('username', `%${seek.replace(/_/g, '\\_')}%`).neq('id', user.id).order('username').limit(20));
   const box = $('#results');
   if (number !== searches || !box) return;
-  box.innerHTML = list.map(p => `<button class="item" data-a="profile" data-v="${p.id}"><b>@${esc(p.username)}</b>${dot(p.id)}<p class="mut">${esc(p.bio.slice(0, 60))}</p></button>`).join('')
+  box.innerHTML = list.map(p => `<button class="item" data-a="profile" data-v="${p.id}">${avatar(p.avatar_path, p.username, 40)}<b>@${esc(p.username)}</b>${dot(p.id)}<p class="mut">${esc(p.bio.slice(0, 60))}</p></button>`).join('')
     || `<p class="card mut">${t(seek ? 'No player found with that username.' : 'Type part of a username.')}</p>`;
   paintOnline();
 }
 async function showPlayer(mine) {
-  const p = await run(db.from('profiles').select(`id,username,bio,${ID_COLUMNS}`).eq('id', viewing).maybeSingle());
+  const p = await run(db.from('profiles').select(`id,username,bio,avatar_path,${ID_COLUMNS}`).eq('id', viewing).maybeSingle());
   const own = viewing === user.id;
   const blocked = p && !own ? (await run(db.from('blocks').select('blocked').eq('blocked', viewing))).length > 0 : false;
   const clips = p && !blocked ? await run(db.from('clips').select('id,game,caption,path').eq('author', viewing).order('created_at', { ascending: false }).limit(12)) : [];
@@ -739,7 +778,9 @@ async function showPlayer(mine) {
   const ids = GAMES.map(g => [g, gameId(p, g)]).filter(([, id]) => id);
   const report = `<button class="ghost" data-a="player" data-v="${p.id}" data-n="${esc(p.username)}">${t('Report or block')}</button>`;
   if (blocked) return screen('@' + p.username, `<div class="card"><p>${t('You blocked this player.')}</p><button class="ghost" data-a="unblock" data-v="${p.id}">${t('Unblock')}</button></div>`);
-  screen('@' + p.username, `<div class="card"><div class="row"><span class="grow mut">${t(fans.followers === 1 ? '{n} follower' : '{n} followers', { n: fans.followers })} · ${t('{n} following', { n: fans.following })}</span>
+  screen('@' + p.username, `<div class="card">${p.avatar_path
+      ? `<button class="bigphoto" data-a="viewphoto" data-v="${esc(p.avatar_path)}" aria-label="${t('See photo')}">${avatar(p.avatar_path, p.username, 112)}</button>`
+      : `<div class="bigphoto">${avatar('', p.username, 112)}</div>`}<div class="row"><span class="grow mut">${t(fans.followers === 1 ? '{n} follower' : '{n} followers', { n: fans.followers })} · ${t('{n} following', { n: fans.following })}</span>
       ${own ? '' : `<button class="${fans.mine ? 'ghost' : 'btn'}" data-a="follow" data-v="${p.id}" data-on="${fans.mine ? 1 : 0}">${t(fans.mine ? 'Following ✓' : 'Follow')}</button>`}</div>${own ? '' : `<p class="mut here" data-online="${p.id}">● ${t('Online now')}</p>`}${badgeList(stats)}${p.bio ? `<p class="wrap">${esc(p.bio)}</p>` : ''}
       ${ids.map(([g, id]) => `<div class="row"><span class="grow">${t('{game} ID', { game: g })}<br><b>${esc(id)}</b></span>
         <button class="ghost" data-a="copy" data-v="${esc(id)}">${t('Copy')}</button>
@@ -761,7 +802,7 @@ async function showModeration(mine) {
       <button class="ghost" data-a="moddismiss" data-v="${r.id}">${t('Done')}</button></div></article>`).join('') || `<p class="card mut">${t('No reports waiting.')}</p>`) +
     (banned.length ? `<div class="card"><b>${t('Suspended players')}</b>${banned.map(p => `<div class="row"><span class="grow">@${esc(p.username)}</span><button class="ghost" data-a="modunban" data-v="${p.id}">${t('Lift')}</button></div>`).join('')}</div>` : ''));
 }
-const BUCKET = { reel: 'clips', story: 'stories' };
+const BUCKET = { reel: 'clips', story: 'stories', photo: 'avatars' };
 async function showPlayerContent(player, name) {
   const items = await run(db.rpc('mod_content', { player }));
   openDialog(`<b>${t('Shared by @{name}', { name: esc(name) })}</b>${items.map(i => `<div class="comment"><span class="grow"><b>${t(i.kind)}</b> ${esc(i.text || '')}
@@ -771,7 +812,7 @@ async function showPlayerContent(player, name) {
 }
 // Files are removed before the rows, so a failure can simply be tried again.
 async function removeFiles(player) {
-  for (const bucket of ['clips', 'stories']) {
+  for (const bucket of ['clips', 'stories', 'avatars']) {
     for (let round = 0; round < 20; round++) {
       const files = await run(db.storage.from(bucket).list(player, { limit: 100 }));
       if (!files.length) break;
@@ -942,8 +983,8 @@ const actions = {
     if (el.dataset.s === 'accepted') await actions.dm(el.dataset.from);
   },
   async openchat(v) {
-    const c = await run(db.from('chats').select('id,name,is_group,chat_members(user_id,profiles(username))').eq('id', v).single());
-    chat = { id: c.id, name: title(c), group: c.is_group, other: other(c) };
+    const c = await run(db.from('chats').select('id,name,is_group,chat_members(user_id,profiles(username,avatar_path))').eq('id', v).single());
+    chat = { id: c.id, name: title(c), group: c.is_group, other: other(c), photo: photoOf(c) };
   },
   async openreel(v) {
     tab = 'reels';
@@ -960,16 +1001,21 @@ const actions = {
   },
   board() { trail.push(tab); tab = 'board'; },
   search() { trail.push(tab); tab = 'search'; seek = ''; },
-  profile(v) { trail.push(tab); viewing = v; tab = 'player'; },
+  profile(v) { trail.push(tab); viewing = v; tab = 'player'; $('#main').scrollTop = 0; },
   async copy(v, el) {
     try { await navigator.clipboard.writeText(v); el.textContent = t('Copied ✓'); } catch { prompt(t('Copy the ID:'), v); }
     return false;
   },
-  open: (v, el) => { chat = { id: v, name: el.dataset.n, group: el.dataset.g === 'true', other: el.dataset.o }; },
+  open: (v, el) => { chat = { id: v, name: el.dataset.n, group: el.dataset.g === 'true', other: el.dataset.o, photo: el.dataset.photo }; },
   async dm(v, el) {
     const id = await run(db.rpc('create_dm', { other: v }));
-    const p = await run(db.from('profiles').select('username').eq('id', v).single());
-    chat = { id, name: '@' + p.username, group: false, other: v };
+    const p = await run(db.from('profiles').select('username,avatar_path').eq('id', v).single());
+    chat = { id, name: '@' + p.username, group: false, other: v, photo: p.avatar_path };
+  },
+  async nophoto() { if (!confirm(t('Remove your photo?'))) return false; await setPhoto(null); },
+  viewphoto(v) {
+    openDialog(`<img class="full" src="${esc(avatarUrl(v))}" alt=""><button type="button" class="ghost" data-a="close">${t('Close')}</button>`);
+    return false;
   },
   async editpost(v) {
     const post = await run(db.from('posts').select('body').eq('id', v).single());

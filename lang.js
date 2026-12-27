@@ -164,6 +164,10 @@ const SW = {
   'Edit': 'Hariri', 'Edit post': 'Hariri posti', 'Edit caption': 'Hariri maelezo', 'edited': 'imehaririwa',
   'Write something first.': 'Andika kitu kwanza.',
 
+  // Profile photos
+  'Add photo': 'Weka picha', 'Change photo': 'Badilisha picha', 'Remove photo': 'Ondoa picha', 'Remove your photo?': 'Uondoe picha yako?',
+  'photo': 'picha', 'The photo could not be saved. Try again.': 'Picha haikuhifadhiwa. Jaribu tena.',
+
   // Limits
   'You are going too fast. Please wait a while and try again.': 'Unaenda kasi mno. Tafadhali subiri kidogo kisha ujaribu tena.',
   'You can keep up to 5 reels.': 'Unaweza kuweka hadi reels 5.',
