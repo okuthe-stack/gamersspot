@@ -168,7 +168,7 @@ async function showSettings(mine) {
   screen(t('Settings'), `<div class="card">${choices('size', 'Text size', SIZES)}${choices('font', 'Font', FONTS)}${choices('theme', 'Theme', THEMES)}${choices('colour', 'Colour', COLOURS)}<button type="button" class="link" data-a="resetlook">${t('Reset appearance')}</button></div>
     <div class="card"><label class="row"><input type="checkbox" id="saver" ${prefs.saver ? 'checked' : ''}> ${t('Data saver')}</label><p class="mut">${t('Videos play only when you tap them.')}</p></div>
     <div class="card">${langButton()}${installButton()}</div>` + phone +
-    `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> ${t('Show when I am online or typing')}</label></div>` +
+    `<div class="card"><label class="row"><input type="checkbox" id="showonline" ${hidden() ? '' : 'checked'}> ${t('Show when I am online or typing')}</label><label class="row"><input type="checkbox" id="receipts" ${receiptsOn() ? 'checked' : ''}> ${t('Read receipts')}</label><p class="mut">${t('With this off, others do not see when you have read their messages, and you do not see when they have read yours.')}</p></div>` +
     (names.length ? `<div class="card"><b>${t('Blocked players')}</b>${names.map(n => `<div class="row"><span class="grow">@${esc(n.username)}</span><button class="ghost" data-a="unblock" data-v="${n.id}">${t('Unblock')}</button></div>`).join('')}</div>` : '') +
     `<div class="card"><a href="privacy.html">${t('Privacy policy and rules')}</a><button class="ghost" data-a="signout">${t('Sign out')}</button><button class="link" data-a="askdelete">${t('Delete my account')}</button></div>`);
 }
@@ -314,7 +314,8 @@ async function sendNote(current) {
   try {
     const path = `${user.id}/${current.chat}/${Date.now()}.${current.ext}`;
     await upload('chat', path, current.blob, { contentType: current.mime }, 'The voice note could not be sent. The limit is 60 chat photos and voice notes a day.');
-    const { error } = await db.from('messages').insert({ chat_id: current.chat, body: `🎤 ${clock(current.seconds)}`, voice_path: path });
+    const { error } = await db.from('messages').insert(withReply({ chat_id: current.chat, body: `🎤 ${clock(current.seconds)}`, voice_path: path }));
+    if (!error) sentReply(current.chat);
     if (error) { await db.storage.from('chat').remove([path]); throw error; }
   } finally {
     if (box) box.placeholder = t('Message');
@@ -365,17 +366,24 @@ function storyPhoto(path) {
 }
 
 async function showChat(mine) {
-  const msgs = await run(db.from('messages').select('*,profiles!messages_sender_fkey(username)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
+  const msgs = await run(db.from('messages').select('*,profiles!messages_sender_fkey(username),message_reactions(user_id,emoji)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
   if (mine !== turn || !chat) return;
   await markRead(q => q.eq('ref', chat.id));
   if (mine !== turn || !chat) return;
+  await sayRead(chat.id);
+  const members = await run(db.from('chat_members').select('user_id,delivered_at,read_at').eq('chat_id', chat.id));
+  if (mine !== turn || !chat) return;
+  receipts = { chat: chat.id, others: members.filter(m => m.user_id !== user.id) };
+  const byId = new Map(msgs.map(m => [m.id, m]));
   await signPhotos(msgs.map(m => m.photo_path || m.voice_path).filter(Boolean));
   if (mine !== turn || !chat) return;
   const draft = $('#text')?.value || '';
   // Voice notes already on screen are kept, so one that is playing does not stop.
   const players = [...document.querySelectorAll('#main audio')];
-  screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}${sticker(m.body) ? ' stuck' : ''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : sticker(m.body) || esc(m.body)}<button class="more" data-a="msgmenu" data-v="${m.id}" data-mine="${m.sender === user.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('Delete message')}">⋯</button></div>`).join('')}</div>`, {
+  // Someone reading further up stays there.
+  const main = $('#main'), up = main.querySelector(`.msgs[data-chat="${chat.id}"]`) && main.scrollHeight - main.scrollTop - main.clientHeight > 80 ? main.scrollTop : null;
+  screen(chat.name, `<div class="msgs" data-chat="${chat.id}">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}${sticker(m.body) ? ' stuck' : ''}" data-id="${m.id}" data-text="${esc(quoteText(m))}">${chat.group && m.sender !== user.id
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${quoteHtml(m, byId)}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : sticker(m.body) || esc(m.body)}${reactionsHtml(m)}<div class="meta"><time>${new Date(m.created_at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time>${m.sender === user.id ? `<span class="ticks" data-at="${m.created_at}"></span>` : ''}<button class="more" data-a="msgmenu" data-v="${m.id}" data-mine="${m.sender === user.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('More options')}">⋯</button></div></div>`).join('')}</div>`, {
     nav: false,
     action: (chat.group ? '' : `<button class="ghost icon" data-a="voicecall" aria-label="${t('Voice call')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg></button><button class="ghost icon" data-a="videocall" aria-label="${t('Video call')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></button>`) +
       `<button class="ghost icon" data-a="chatmenu" aria-label="${t('More options')}">⋮</button>`,
@@ -384,7 +392,9 @@ async function showChat(mine) {
   $('#text').value = draft;
   for (const player of players) $(`#main audio[data-path="${player.dataset.path}"]`)?.replaceWith(player);
   listenTyping(chat.id);
-  $('#main').scrollTop = $('#main').scrollHeight;
+  paintTicks();
+  paintReply();
+  $('#main').scrollTop = up ?? $('#main').scrollHeight;
 }
 
 // Reels
@@ -1130,7 +1140,8 @@ const actions = {
   async sendsticker(id) {
     const to = chat.id;
     $('.picker')?.remove();
-    await run(db.from('messages').insert({ chat_id: to, body: `[sticker:${id}]` }));
+    await run(db.from('messages').insert(withReply({ chat_id: to, body: `[sticker:${id}]` })));
+    sentReply(to);
   },
   async follow(v, el) {
     el.disabled = true;
@@ -1149,7 +1160,28 @@ const actions = {
     return false;
   },
   msgmenu(v, el) {
-    openDialog(`<b>${t('Delete message')}</b><div class="menu">${el.dataset.mine === 'true' ? `<button type="button" class="ghost" data-a="delmsg" data-v="${esc(v)}" data-path="${esc(el.dataset.path)}">${t('Delete for everyone')}</button>` : ''}<button type="button" class="ghost" data-a="hidemsg" data-v="${esc(v)}">${t('Delete for me')}</button><button type="button" class="link" data-a="close">${t('Cancel')}</button></div>`);
+    openDialog(`<div class="reacts">${REACTIONS.map(e => `<button type="button" data-a="react" data-v="${e}" data-m="${esc(v)}">${e}</button>`).join('')}</div>
+      <div class="menu"><button type="button" class="ghost" data-a="reply" data-v="${esc(v)}">↩ ${t('Reply')}</button>${el.dataset.mine === 'true' ? `<button type="button" class="ghost" data-a="delmsg" data-v="${esc(v)}" data-path="${esc(el.dataset.path)}">${t('Delete for everyone')}</button>` : ''}<button type="button" class="ghost" data-a="hidemsg" data-v="${esc(v)}">${t('Delete for me')}</button><button type="button" class="link" data-a="close">${t('Cancel')}</button></div>`);
+    return false;
+  },
+  async react(v, el) { dialog.close(); await run(db.rpc('react', { p_message: Number(el.dataset.m), p_emoji: v })); },
+  reply(v) {
+    dialog.close();
+    const message = $(`#main .m[data-id="${Number(v)}"]`);
+    if (!message) return false;
+    replyTo = { id: Number(v), chat: chat.id, name: message.classList.contains('me') ? me.username : message.querySelector(':scope > [data-a=player]')?.dataset.n || chat.name.slice(1), text: message.dataset.text };
+    paintReply();
+    $('#text')?.focus();
+    return false;
+  },
+  noreply() { replyTo = null; paintReply(); return false; },
+  // Goes to the message that was quoted.
+  jump(v) {
+    const message = $(`#main .m[data-id="${Number(v)}"]`);
+    if (!message) return false;
+    message.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    message.classList.add('flash');
+    setTimeout(() => message.classList.remove('flash'), 1500);
     return false;
   },
   async hidemsg(v) { dialog.close(); await run(db.rpc('hide_message', { p_message: Number(v) })); },
@@ -1265,6 +1297,10 @@ document.addEventListener('change', e => {
     <button class="btn">${t('Send')}</button><button type="button" class="ghost" data-a="close">${t('Cancel')}</button></form>`);
 });
 document.addEventListener('change', e => { if (e.target.id === 'saver') setPref('saver', e.target.checked); });
+document.addEventListener('change', e => {
+  if (e.target.id !== 'receipts') return;
+  try { localStorage.setItem('noReceipts:' + user.id, e.target.checked ? '0' : '1'); } catch {}
+});
 document.addEventListener('change', e => {
   if (e.target.id !== 'showonline') return;
   try { localStorage.setItem('hideOnline:' + user.id, e.target.checked ? '0' : '1'); } catch {}
@@ -1396,7 +1432,8 @@ document.addEventListener('submit', async e => {
       if (button) button.textContent = t('Sending…');
       const path = `${user.id}/${picked.chat}/${Date.now()}.jpg`;
       await upload('chat', path, await shrink(picked.file), { contentType: 'image/jpeg' }, 'The photo could not be sent. The limit is 60 chat photos and voice notes a day.');
-      const { error } = await db.from('messages').insert({ chat_id: picked.chat, body: f.caption.trim() || PHOTO, photo_path: path });
+      const { error } = await db.from('messages').insert(withReply({ chat_id: picked.chat, body: f.caption.trim() || PHOTO, photo_path: path }));
+      if (!error) sentReply(picked.chat);
       if (error) { await db.storage.from('chat').remove([path]); throw error; }
       picked = null;
       dialog.close();
@@ -1413,7 +1450,9 @@ document.addEventListener('submit', async e => {
       alert(t('Thank you. Your feedback was sent.'));
     }
     if (form.dataset.f === 'msg') {
-      await run(db.from('messages').insert({ chat_id: chat.id, body: f.body.trim() }));
+      const to = chat.id;
+      await run(db.from('messages').insert(withReply({ chat_id: to, body: f.body.trim() })));
+      sentReply(to);
       $('#text').value = '';
     }
     await show();
@@ -1449,7 +1488,16 @@ async function signedIn(session) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls', filter: `callee=eq.${user.id}` }, () => lookForCalls().catch(oops))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, newPost)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_members' }, ({ new: row }) => {
+        const member = receipts.chat === row.chat_id && receipts.others.find(m => m.user_id === row.user_id);
+        if (member) { Object.assign(member, row); paintTicks(); }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, change => {
+        const id = (change.new?.message_id ?? change.old?.message_id);
+        if (chat && $(`#main .m[data-id="${Number(id)}"]`)) show().catch(oops);
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, change => {
+        if (change.new?.sender !== user.id) sayDelivered();
         forget();  // the message has arrived, so its writer is no longer typing
         refresh(change);
       })
@@ -1460,6 +1508,7 @@ async function signedIn(session) {
     // Private live channels need the signed-in player's token.
     await db.realtime?.setAuth?.();
     startPresence();
+    sayDelivered();
     await refreshCounts();
     // Keeps the saved phone address up to date.
     if (pushable && Notification.permission === 'granted') pushSubscription().then(sub => sub && savePush(sub)).catch(() => {});
@@ -1494,7 +1543,8 @@ document.addEventListener('visibilitychange', () => {
   shareStatus();
   if (document.hidden || !user || !me) return;
   lookForCalls().catch(oops);
-  if (chat) markRead(q => q.eq('ref', chat.id)); else refreshCounts();
+  sayDelivered();
+  if (chat) { sayRead(chat.id); markRead(q => q.eq('ref', chat.id)); } else refreshCounts();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js');
@@ -1520,7 +1570,7 @@ document.addEventListener('pointerdown', e => {
   dropHold();
   const message = e.target.closest('#main .m');
   // A voice note's own controls are left alone, so its slider can still be dragged.
-  if (!message || e.button || e.target.closest('audio,.more')) return;
+  if (!message || e.button || e.target.closest('audio,.more,.reactions')) return;
   hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => openHeld(message), 500) };
 });
 // Moving the finger means scrolling, not holding.
@@ -1535,3 +1585,49 @@ document.addEventListener('contextmenu', e => {
 });
 // Lifting the finger after a hold must not also open the photo or name that was under it.
 window.addEventListener('click', e => { if (justHeld && !e.target.closest('dialog')) { e.preventDefault(); e.stopPropagation(); } justHeld = false; }, true);
+
+// Ticks, replies and reactions in chats.
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
+let receipts = { chat: null, others: [] };
+let replyTo = null;
+const receiptsOn = () => { try { return localStorage.getItem('noReceipts:' + user.id) !== '1'; } catch { return true; } };
+// A tick that could not be saved is not worth interrupting anyone for.
+async function sayDelivered() { if (user && me) try { await db.rpc('mark_delivered'); } catch {} }
+async function sayRead(id) { if (user && me && !document.hidden) try { await db.rpc('mark_chat_read', { p_chat: id, p_receipt: receiptsOn() }); } catch {} }
+
+// One grey tick: sent. Two grey: delivered. Two blue: read. In a squad, it takes everyone.
+const TICK = '<svg width="18" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6l3 3 7-8"/>';
+function paintTicks() {
+  const reached = (at, field) => receipts.others.length > 0 && receipts.others.every(m => m[field] && new Date(m[field]) >= new Date(at));
+  document.querySelectorAll('#main .ticks').forEach(el => {
+    const at = el.dataset.at;
+    const state = receiptsOn() && reached(at, 'read_at') ? 'read' : reached(at, 'delivered_at') || reached(at, 'read_at') ? 'delivered' : 'sent';
+    el.className = 'ticks ' + state;
+    el.title = t(state === 'read' ? 'Read' : state === 'delivered' ? 'Delivered' : 'Sent');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', el.title);
+    el.innerHTML = TICK + (state === 'sent' ? '' : '<path d="M8 8l1 1 7-8"/>') + '</svg>';
+  });
+}
+
+// What a quoted message shows in one line.
+const quoteText = m => m.voice_path ? m.body : chatPreview(m.body);
+function quoteHtml(m, byId) {
+  if (!m.reply_to) return '';
+  const q = byId.get(m.reply_to);
+  return q ? `<button type="button" class="quote" data-a="jump" data-v="${q.id}"><b>@${esc(q.profiles.username)}</b><span>${esc(quoteText(q))}</span></button>`
+    : `<div class="quote"><span>${t('Earlier message')}</span></div>`;
+}
+function reactionsHtml(m) {
+  const count = new Map();
+  for (const r of m.message_reactions || []) count.set(r.emoji, { n: (count.get(r.emoji)?.n || 0) + 1, mine: count.get(r.emoji)?.mine || r.user_id === user.id });
+  return count.size ? `<div class="reactions">${[...count].map(([emoji, r]) => `<button type="button" data-a="react" data-v="${emoji}" data-m="${m.id}" aria-pressed="${r.mine}">${emoji}${r.n > 1 ? ' ' + r.n : ''}</button>`).join('')}</div>` : '';
+}
+// The quoted message above the box being typed in.
+function paintReply() {
+  $('#replybar')?.remove();
+  if (!replyTo || replyTo.chat !== chat?.id || !$('#bar .composer')) return;
+  $('#bar').insertAdjacentHTML('afterbegin', `<div id="replybar"><div class="quote"><b>@${esc(replyTo.name)}</b><span>${esc(replyTo.text)}</span></div><button type="button" class="ghost" data-a="noreply" aria-label="${t('Cancel')}">✕</button></div>`);
+}
+const withReply = message => replyTo?.chat === message.chat_id ? { ...message, reply_to: replyTo.id } : message;
+function sentReply(id) { if (replyTo?.chat === id) { replyTo = null; paintReply(); } }
