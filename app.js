@@ -365,7 +365,7 @@ function storyPhoto(path) {
 }
 
 async function showChat(mine) {
-  const msgs = await run(db.from('messages').select('*,profiles(username)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
+  const msgs = await run(db.from('messages').select('*,profiles!messages_sender_fkey(username)').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(100));
   if (mine !== turn || !chat) return;
   await markRead(q => q.eq('ref', chat.id));
   if (mine !== turn || !chat) return;
