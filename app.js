@@ -406,6 +406,14 @@ const dialog = document.body.appendChild(document.createElement('dialog'));
 function openDialog(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
 // Closing the box by any route throws the recording away.
 dialog.addEventListener('close', () => { if (note?.preview && !dialog.open) note = null; });
+// A tap outside the box closes it, unless that would lose something the person typed, chose or recorded.
+const outside = e => { const r = dialog.getBoundingClientRect(); return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+const unsent = () => !!dialog.querySelector('[data-f=voice], [data-f=photo]') ||
+  [...dialog.querySelectorAll('input, textarea')].some(f => f.type === 'checkbox' || f.type === 'radio' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue);
+// The press has to start outside too, so lifting the finger after a long press does not close the new menu.
+let pressedOutside = false;
+dialog.addEventListener('pointerdown', e => { pressedOutside = outside(e); });
+dialog.addEventListener('click', e => { if (pressedOutside && outside(e) && !unsent()) dialog.close(); pressedOutside = false; });
 
 async function showReels(mine) {
   // clips links to profiles two ways (author and likes), so the author link is named.
