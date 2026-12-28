@@ -39,7 +39,7 @@ const oops = e => alert(errorText(e.message || 'Something went wrong. Check your
 const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${LANGS[lang].name} ▾</button>`;
 let shownBar = '';
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
-  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' || tab === 'settings' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}${chat && !chat.group ? face(chat.other, chat.photo, chat.name.slice(1), 42) : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
+  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' || tab === 'settings' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}${chat && !chat.group ? face(chat.other, chat.photo, chat.name.slice(1), 42) : ''}<h1${chat && !chat.group ? ` role="button" tabindex="0" data-a="chatprofile" data-v="${esc(chat.other)}"` : ''}>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
   // Left alone when unchanged, so a new message does not interrupt typing or recording.
   if (bar !== shownBar) $('#bar').innerHTML = shownBar = bar;
@@ -105,13 +105,15 @@ async function show() {
     if (onlyFollowed) query = query.in('author', (await run(db.from('follows').select('followed').eq('follower', user.id))).map(f => f.followed));
     const posts = await run(query.order('created_at', { ascending: false }).limit(50));
     await loadStories();
+    // If this part cannot load, the rest of the page still does.
+    const { data: ready } = await db.rpc('ready_players');
     if (mine !== turn) return;
     // A live update redraws the screen, so keep what is being typed and where the reader is.
     const box = $('#main textarea[name=body]');
     const draft = box?.value || '', typing = !!box && document.activeElement === box;
     const start = box?.selectionStart, end = box?.selectionEnd, scroll = box ? $('#main').scrollTop : 0;
     const options = (list, selected) => list.map(g => `<option value="${g}" ${g === selected ? 'selected' : ''}>${g === 'All' ? t('All games') : g}</option>`).join('');
-    screen('GamersSpot', storyRow() + installCard() + `<div class="tools"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
+    screen('GamersSpot', storyRow() + installCard() + readyCard(ready) + `<div class="tools"><button class="ghost" data-a="search">🔍 ${t('Search players by username')}</button><select id="game" aria-label="${t('Show posts for')}">${options(['All', ...GAMES], game)}</select><select id="who" aria-label="${t('Whose posts')}"><option value="all">${t('Posts from everyone')}</option><option value="followed" ${onlyFollowed ? 'selected' : ''}>${t('Posts from players I follow')}</option></select></div>
       <form class="card" data-f="post"><select id="postgame" aria-label="${t('Game for your post')}">${options(GAMES, postGame)}</select><textarea name="body" maxlength="500" placeholder="${t('Looking for a teammate or rival?')}" required></textarea><button class="btn">${t('Post')}</button></form>` +
       (posts.map(p => `<article class="card played" ${gameColor(p.game)}><div class="who">${avatar(p.profiles.avatar_path, p.profiles.username, 40)}<span class="grow">${nameLink(p.author, p.profiles.username)}</span>${gameTag(p.game)}</div><p class="wrap">${esc(p.body)}</p>
         <p class="mut">${new Date(p.created_at).toLocaleString(locale())} · ${p.edited_at ? t('edited') + ' · ' : ''}${t('Game ID')}: ${esc(gameId(p.profiles, p.game) || t('not added'))}</p>
@@ -383,7 +385,7 @@ async function showChat(mine) {
   const players = [...document.querySelectorAll('#main audio')];
   // Someone reading further up stays there.
   const main = $('#main'), up = main.querySelector(`.msgs[data-chat="${chat.id}"]`) && main.scrollHeight - main.scrollTop - main.clientHeight > 80 ? main.scrollTop : null;
-  screen(chat.name, `<div class="msgs" data-chat="${chat.id}">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}${sticker(m.body) ? ' stuck' : ''}" data-id="${m.id}" data-text="${esc(quoteText(m))}">${chat.group && m.sender !== user.id
+  screen(chat.name, `<div class="msgs" data-chat="${chat.id}">${msgs.reverse().map((m, i) => `${dayLabel(m, msgs[i - 1])}<div class="m ${m.sender===user.id?'me':''}${sticker(m.body) ? ' stuck' : ''}" data-id="${m.id}" data-text="${esc(quoteText(m))}">${chat.group && m.sender !== user.id
       ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${quoteHtml(m, byId)}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : sticker(m.body) || esc(m.body)}${reactionsHtml(m)}<div class="meta"><time>${new Date(m.created_at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time>${m.sender === user.id ? `<span class="ticks" data-at="${m.created_at}"></span>` : ''}<button class="more" data-a="msgmenu" data-v="${m.id}" data-mine="${m.sender === user.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('More options')}">⋯</button></div></div>`).join('')}</div>`, {
     nav: false,
     action: (chat.group ? '' : `<button class="ghost icon" data-a="voicecall" aria-label="${t('Voice call')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg></button><button class="ghost icon" data-a="videocall" aria-label="${t('Video call')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></button>`) +
@@ -1060,9 +1062,11 @@ const actions = {
     button?.closest('.reel').scrollIntoView();
     return false;
   },
-  tab: v => { tab = v; cup = null; trail = []; },
+  tab: v => { tab = v; cup = null; trail = []; cameFrom = null; },
+  chatprofile(v) { cameFrom = chat; chat = null; actions.profile(v); },
   back: () => {
     if (chat) chat = null;
+    else if (tab === 'player' && cameFrom) { chat = cameFrom; cameFrom = null; tab = trail.pop() || 'chats'; }
     else if (tab === 'player' || tab === 'search' || tab === 'board') tab = trail.pop() || 'find';
     else if (tab === 'settings') tab = 'me';
     else cup = null;
@@ -1689,3 +1693,52 @@ Object.assign(actions, {
     await run(db.from('chat_members').delete().match({ chat_id: id, user_id: user.id }));
   },
 });
+
+let cameFrom = null;  // the chat to return to after looking at its player's profile
+// "Today", "Yesterday" or the date, above the first message of each day.
+function dayLabel(m, before) {
+  const day = new Date(m.created_at), key = day.toDateString();
+  if (before && new Date(before.created_at).toDateString() === key) return '';
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  const label = key === new Date().toDateString() ? t('Today') : key === yesterday.toDateString() ? t('Yesterday')
+    : day.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  return `<div class="day">${esc(label)}</div>`;
+}
+
+// Ready to play: say so for an hour, and see who else has.
+let readyGame = null;
+function readyCard(list) {
+  if (!Array.isArray(list)) return '';
+  const mine = list.find(p => p.id === user.id), others = list.filter(p => p.id !== user.id);
+  const top = mine
+    ? `<div class="row"><span class="grow">🟢 ${esc(t('You are ready to play {game} until {time}.', { game: mine.game, time: new Date(mine.until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }))}</span><button type="button" class="ghost" data-a="unready">${t('Stop')}</button></div>`
+    : `<div class="row"><select id="readygame" class="grow" aria-label="${t('Game')}">${GAMES.map(g => `<option ${g === (readyGame || postGame) ? 'selected' : ''}>${g}</option>`).join('')}</select><button type="button" class="btn" data-a="ready">🎮 ${t('Ready to play')}</button></div>`;
+  return `<div class="card ready">${top}${others.length ? `<div class="readylist">${others.map(p => `<button type="button" data-a="profile" data-v="${p.id}" ${gameColor(p.game)}>${avatar(p.avatar_path, p.username, 44)}<b>@${esc(p.username)}</b><small>${esc(p.game)}</small></button>`).join('')}</div>` : ''}</div>`;
+}
+Object.assign(actions, {
+  async ready() { readyGame = $('#readygame').value; await run(db.rpc('set_ready', { p_game: readyGame })); },
+  async unready() { await run(db.rpc('set_ready', { p_game: null })); },
+});
+
+// Swipe a message sideways to reply to it (towards the middle of the screen in Arabic too).
+let swipe = null;
+document.addEventListener('pointerdown', e => {
+  const message = e.target.closest('#main .m');
+  swipe = message && e.pointerType === 'touch' && !e.target.closest('audio') ? { message, x: e.clientX, y: e.clientY, dx: 0 } : null;
+});
+document.addEventListener('pointermove', e => {
+  if (!swipe) return;
+  const dx = (e.clientX - swipe.x) * (rtl() ? -1 : 1), dy = Math.abs(e.clientY - swipe.y);
+  if (dy > 30 && dy > dx) { swipe.message.style.translate = ''; swipe = null; return; }  // scrolling
+  swipe.dx = Math.max(0, Math.min(dx, 80));
+  swipe.message.style.translate = `${swipe.dx * (rtl() ? -1 : 1)}px`;
+});
+function endSwipe(done) {
+  if (!swipe) return;
+  const { message, dx } = swipe;
+  swipe = null;
+  message.style.translate = '';
+  if (done && dx > 55) { justHeld = true; navigator.vibrate?.(20); actions.reply(message.dataset.id); }
+}
+document.addEventListener('pointerup', () => endSwipe(true));
+document.addEventListener('pointercancel', () => endSwipe(false));

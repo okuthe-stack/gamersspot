@@ -315,3 +315,14 @@ header .ghost.icon svg{display:block}
 .item .avatar[data-a=face]{margin-inline-start:2px}
 .faceview{display:flex;flex-direction:column;align-items:center;gap:8px}
 @media(pointer:coarse){.item{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
+/* Ready to play, day labels, swipe to reply */
+header h1[data-a]{cursor:pointer}
+/* The browser keeps up-and-down scrolling; sideways movement belongs to the swipe. */
+.msgs .m{touch-action:pan-y}
+.day{align-self:center;background:var(--line);color:var(--mut);border-radius:10px;padding:3px 10px;font-size:calc(12px*var(--fs,1));margin-block:6px}
+.ready select{min-width:0}
+.readylist{display:flex;gap:10px;overflow-x:auto;padding:10px 2px 2px}
+.readylist button{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:inherit;width:84px;font-size:calc(12px*var(--fs,1))}
+.readylist b,.readylist small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.readylist .avatar{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--game,var(--acc))}
+.readylist small{color:var(--mut)}
