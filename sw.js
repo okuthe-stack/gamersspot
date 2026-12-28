@@ -40,8 +40,8 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const { type, ref } = e.notification.data || {};
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(open => {
-    // privacy.html cannot handle the message, so only reuse the app itself.
-    const app = open.find(w => !w.url.includes('privacy.html'));
+    // The plain pages cannot handle the message, so only reuse the app itself.
+    const app = open.find(w => !/(privacy|terms|safety|delete-account)(\.html)?($|[?#])/.test(w.url));
     if (app) { app.postMessage({ type, ref }); return app.focus(); }
     return clients.openWindow(`./#open=${encodeURIComponent(`${type}:${ref}`)}`);
   }));
