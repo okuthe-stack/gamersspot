@@ -3,7 +3,6 @@
 const callBox = document.body.appendChild(document.createElement('dialog'));
 callBox.id = 'call';
 callBox.addEventListener('cancel', e => e.preventDefault());
-let call = null;
 
 const PUBLIC_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
 async function callServers() {
@@ -245,3 +244,5 @@ Object.assign(actions, {
 });
 // Closing the app ends the call for the other player too.
 window.addEventListener('pagehide', () => { if (call && call.state !== 'incoming') hangUp(call); });
+// The player may already be signed in by the time this file has loaded.
+checkCalls().catch(oops);

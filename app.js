@@ -9,6 +9,9 @@ const gameTag = g => `<span class="tag" ${gameColor(g)}>${esc(g)}</span>`;
 const GAMES = Object.keys(GAME_IDS), ID_COLUMNS = Object.values(GAME_IDS).join(',');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let call = null;  // the call in progress; calls.js does the rest
+// calls.js is a separate file, which may still be loading.
+const lookForCalls = async () => window.checkCalls?.();
 let db, user, me, tab = 'find', game = 'All', postGame = GAMES[0], chat = null, channel, turn = 0, cup = null;
 
 let recovering = location.hash.includes('type=recovery');
@@ -865,7 +868,7 @@ async function openNote({ type, ref }) {
   if (type === 'message' || type === 'squad' || type === 'call') await actions.openchat(ref);
   if (FOLLOWING.includes(type)) actions.profile(ref);
   await show();
-  if (type === 'call') await checkCalls();
+  if (type === 'call') await lookForCalls();
 }
 
 // Notifications
@@ -1443,7 +1446,7 @@ async function signedIn(session) {
         else if (tab === 'alerts') show().catch(oops);
         else refreshCounts();
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls', filter: `callee=eq.${user.id}` }, () => checkCalls().catch(oops))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls', filter: `callee=eq.${user.id}` }, () => lookForCalls().catch(oops))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, change => {
@@ -1468,7 +1471,7 @@ async function signedIn(session) {
     await openNote({ type: tapped[0], ref: tapped[1] });
   }
   if (user && me && !status.banned) await openShared();
-  await checkCalls();
+  await lookForCalls();
 }
 
 if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
@@ -1490,7 +1493,7 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
 document.addEventListener('visibilitychange', () => {
   shareStatus();
   if (document.hidden || !user || !me) return;
-  checkCalls().catch(oops);
+  lookForCalls().catch(oops);
   if (chat) markRead(q => q.eq('ref', chat.id)); else refreshCounts();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
