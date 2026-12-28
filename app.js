@@ -137,12 +137,13 @@ async function show() {
   } else if (tab === 'chats') {
     const chats = await run(db.from('chats').select('id,name,is_group,created_at,chat_members(user_id,profiles(username,avatar_path)),messages(body,created_at)')
       .order('created_at', { referencedTable: 'messages', ascending: false }).limit(1, { referencedTable: 'messages' }));
+    const cleared = new Set((await run(db.from('chat_clears').select('chat_id'))).map(c => c.chat_id));
     if (mine !== turn) return;
     const latest = c => c.messages[0]?.created_at || c.created_at;
     chats.sort((a, b) => latest(b).localeCompare(latest(a)));
     screen(t('Chats'), `<form class="card" data-f="squad"><b>${t('New squad')}</b><input name="name" maxlength="40" placeholder="${t('Squad name')}" required>
       <input name="players" placeholder="${t('Usernames, separated by commas')}" autocapitalize="none" required><button class="btn">${t('Create squad')}</button></form>` +
-      (chats.map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : avatar(photoOf(c), title(c).slice(1), 40)}<b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(chatPreview(c.messages[0]?.body))}</p></button>`).join('')
+      (chats.filter(c => c.messages.length || !cleared.has(c.id)).map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : avatar(photoOf(c), title(c).slice(1), 40)}<b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(chatPreview(c.messages[0]?.body))}</p></button>`).join('')
         || `<p class="card mut">${t('No chats yet. Message someone from Find.')}</p>`));
   } else if (tab === 'settings') {
     await showSettings(mine);
@@ -371,10 +372,10 @@ async function showChat(mine) {
   // Voice notes already on screen are kept, so one that is playing does not stop.
   const players = [...document.querySelectorAll('#main audio')];
   screen(chat.name, `<div class="msgs">${msgs.reverse().map(m => `<div class="m ${m.sender===user.id?'me':''}${sticker(m.body) ? ' stuck' : ''}">${chat.group && m.sender !== user.id
-      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : sticker(m.body) || esc(m.body)}${m.sender === user.id ? `<button class="more" data-a="delmsg" data-v="${m.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('Delete message')}">⋯</button>` : ''}</div>`).join('')}</div>`, {
+      ? `<button data-a="player" data-v="${m.sender}" data-n="${esc(m.profiles.username)}">@${esc(m.profiles.username)}</button>` : ''}${storyPhoto(m.story_path)}${chatPhoto(m.photo_path)}${voiceNote(m.voice_path)}${m.photo_path && m.body === PHOTO ? '' : sticker(m.body) || esc(m.body)}<button class="more" data-a="msgmenu" data-v="${m.id}" data-mine="${m.sender === user.id}" data-path="${esc(m.photo_path || m.voice_path || '')}" aria-label="${t('Delete message')}">⋯</button></div>`).join('')}</div>`, {
     nav: false,
-    action: chat.group ? `<button class="ghost" data-a="leave">${t('Leave')}</button>`
-      : `<button class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`,
+    action: (chat.group ? '' : `<button class="ghost icon" data-a="voicecall" aria-label="${t('Voice call')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg></button><button class="ghost icon" data-a="videocall" aria-label="${t('Video call')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></button>`) +
+      `<button class="ghost icon" data-a="chatmenu" aria-label="${t('More options')}">⋮</button>`,
     bar: `<form class="composer" data-f="msg" data-chat="${chat.id}"><label class="ghost attach" aria-label="${t('Send a photo')}">📷<input id="pick" type="file" accept="image/*" hidden></label><button type="button" class="ghost attach" data-a="picker" aria-label="${t('Emojis and stickers')}">😊</button><input id="text" name="body" maxlength="1000" placeholder="${t('Message')}" autocomplete="off" required><button class="round send" aria-label="${t('Send')}">${SEND}</button><button type="button" class="round mic" aria-label="${t('Record a voice note')}">${MIC}</button></form>`
   });
   $('#text').value = draft;
@@ -861,9 +862,10 @@ async function openNote({ type, ref }) {
   if (!user || !me) return;
   dialog.close(); if (viewer.open) viewer.close();
   chat = null; cup = null; tab = type === 'report' && status.admin ? 'mod' : 'alerts';
-  if (type === 'message' || type === 'squad') await actions.openchat(ref);
+  if (type === 'message' || type === 'squad' || type === 'call') await actions.openchat(ref);
   if (FOLLOWING.includes(type)) actions.profile(ref);
   await show();
+  if (type === 'call') await checkCalls();
 }
 
 // Notifications
@@ -903,7 +905,7 @@ async function markRead(filter) {
 }
 const FOLLOWING = ['follow', 'newpost', 'newreel'];
 const TEXT = { message: 'sent you a message', squad: 'added you to a squad', like: 'liked your reel',
-  comment: 'commented on your reel', tournament: 'updated a tournament you joined', report: 'reported a player', follow: 'started following you', newpost: 'shared a new post', newreel: 'shared a new reel', request: 'invited you to play', accepted: 'accepted your invite' };
+  comment: 'commented on your reel', tournament: 'updated a tournament you joined', report: 'reported a player', follow: 'started following you', newpost: 'shared a new post', newreel: 'shared a new reel', request: 'invited you to play', accepted: 'accepted your invite', call: 'called you' };
 async function showAlerts(mine) {
   const notes = await run(db.from('notifications').select('id,type,ref,read,actor,created_at,profiles!notifications_actor_fkey(username)')
     .order('created_at', { ascending: false }).limit(40));
@@ -917,7 +919,7 @@ async function showAlerts(mine) {
       const request = requests.find(r => String(r.id) === n.ref), name = esc(n.profiles.username);
       const go = FOLLOWING.includes(n.type) ? `<button class="btn" data-a="profile" data-v="${n.actor}">${t('View profile')}</button>`
         : n.type === 'report' ? `<button class="btn" data-a="tab" data-v="mod">${t('Open moderation')}</button>`
-        : n.type === 'message' || n.type === 'squad' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">${t('Open chat')}</button>`
+        : n.type === 'message' || n.type === 'squad' || n.type === 'call' ? `<button class="btn" data-a="openchat" data-v="${esc(n.ref)}">${t('Open chat')}</button>`
         : n.type === 'like' || n.type === 'comment' ? `<button class="btn" data-a="openreel" data-v="${esc(n.ref)}">${t('See reel')}</button>`
         : n.type === 'tournament' ? `<button class="btn" data-a="opencup" data-v="${esc(n.ref)}">${t('View tournament')}</button>`
         : n.type === 'accepted' ? `<button class="btn" data-a="dm" data-v="${n.actor}">${t('Message')}</button>`
@@ -1088,8 +1090,9 @@ const actions = {
     return false;
   },
   async delpost(v) { if (!confirm(t('Delete this post?'))) return false; await run(db.from('posts').delete().eq('id', v)); },
-  async leave() { if (!confirm(t('Leave this squad?'))) return false; await run(db.from('chat_members').delete().match({ chat_id: chat.id, user_id: user.id })); chat = null; },
+  async leave() { dialog.close(); if (!confirm(t('Leave this squad?'))) return false; await run(db.from('chat_members').delete().match({ chat_id: chat.id, user_id: user.id })); chat = null; },
   async player(v, el) {
+    dialog.close();
     const reason = prompt(t('Report @{name}? Say what happened, or leave empty to skip.', { name: el.dataset.n }));
     if (reason === null) return false;
     if (reason.trim()) await run(db.from('reports').insert({ reported: v, reason: ((el.dataset.about || '') + reason.trim()).slice(0, 500) }));
@@ -1142,7 +1145,25 @@ const actions = {
     await share(v === me.username ? t('Find me on GamersSpot:') : t('Check out @{name} on GamersSpot:', { name: v }), APP_URL + '?u=' + v);
     return false;
   },
+  msgmenu(v, el) {
+    openDialog(`<b>${t('Delete message')}</b><div class="menu">${el.dataset.mine === 'true' ? `<button type="button" class="ghost" data-a="delmsg" data-v="${esc(v)}" data-path="${esc(el.dataset.path)}">${t('Delete for everyone')}</button>` : ''}<button type="button" class="ghost" data-a="hidemsg" data-v="${esc(v)}">${t('Delete for me')}</button><button type="button" class="link" data-a="close">${t('Cancel')}</button></div>`);
+    return false;
+  },
+  async hidemsg(v) { dialog.close(); await run(db.rpc('hide_message', { p_message: Number(v) })); },
+  chatmenu() {
+    openDialog(`<b>${esc(chat.name)}</b><div class="menu"><button type="button" class="ghost" data-a="clearchat">${t('Delete chat')}</button>${chat.group
+      ? `<button type="button" class="ghost" data-a="leave">${t('Leave')}</button>`
+      : `<button type="button" class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`}<button type="button" class="link" data-a="close">${t('Cancel')}</button></div>`);
+    return false;
+  },
+  async clearchat() {
+    dialog.close();
+    if (!confirm(t('Delete this chat for you? The others keep their copy.'))) return false;
+    await run(db.rpc('clear_chat', { p_chat: chat.id }));
+    chat = null; tab = 'chats';
+  },
   async delmsg(v, el) {
+    dialog.close();
     if (!confirm(t('Delete this message for everyone in the chat?'))) return false;
     // The photo goes first, so it is never left stored without its message.
     if (el.dataset.path) await run(db.storage.from('chat').remove([el.dataset.path]));
@@ -1406,6 +1427,7 @@ async function signedIn(session) {
   user = next; me = null; status = {}; chat = null; cup = null; tab = 'find'; trail = [];
   if (channel) { db.removeChannel(channel); channel = null; }
   stopStatus();
+  if (call) finishCall(call);
   if (user) {
     me = await run(db.from('profiles').select().eq('id', user.id).maybeSingle());
     // If this cannot be read, the app works as for any player.
@@ -1421,6 +1443,7 @@ async function signedIn(session) {
         else if (tab === 'alerts') show().catch(oops);
         else refreshCounts();
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls', filter: `callee=eq.${user.id}` }, () => checkCalls().catch(oops))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, newPost)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, change => {
@@ -1445,6 +1468,7 @@ async function signedIn(session) {
     await openNote({ type: tapped[0], ref: tapped[1] });
   }
   if (user && me && !status.banned) await openShared();
+  await checkCalls();
 }
 
 if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
@@ -1466,6 +1490,7 @@ if (!window.supabase || CONFIG.url.includes('YOUR-PROJECT')) {
 document.addEventListener('visibilitychange', () => {
   shareStatus();
   if (document.hidden || !user || !me) return;
+  checkCalls().catch(oops);
   if (chat) markRead(q => q.eq('ref', chat.id)); else refreshCounts();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

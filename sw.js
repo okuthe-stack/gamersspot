@@ -29,7 +29,9 @@ self.addEventListener('push', e => {
   try { note = e.data.json(); } catch {}
   e.waitUntil(translated(note.body).then(body => self.registration.showNotification('GamersSpot', {
     body, icon: 'icon-192.png',
-    tag: `${note.type}:${note.ref}`, renotify: true, data: { type: note.type, ref: note.ref }
+    tag: `${note.type}:${note.ref}`, renotify: true,
+    // A call keeps buzzing and stays up until it is looked at.
+    ...(note.type === 'call' && { requireInteraction: true, vibrate: [500, 300, 500, 300, 500, 300, 500] }), data: { type: note.type, ref: note.ref }
   })).then(() => clients.matchAll({ type: 'window' }))
     .then(open => open.forEach(w => w.postMessage({ shown: true }))));
 });

@@ -270,3 +270,23 @@ a{color:var(--acc)}
 header h1{min-width:32%}
 header [data-a=back]{flex:none}
 header .ghost{min-width:0}header .ghost:not([data-a=back]):not(.bell){font-size:11px;padding-inline:8px}
+/* Calls and menus */
+header .ghost.icon{font-size:17px;padding:6px 9px;flex:none}
+.menu{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+#call{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;border:0;border-radius:0;padding:0;background:var(--pitch);color:#fff;overflow:hidden}
+#call .far{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#call:not(.video.live) .far{opacity:0}
+#call .near{position:absolute;top:14px;inset-inline-end:14px;width:104px;height:140px;object-fit:cover;border-radius:12px;background:#000;transform:scaleX(-1)}
+#call .near[hidden]{display:none}
+#call .who{position:absolute;inset-inline:0;top:22%;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font-size:calc(20px*var(--fs,1));text-shadow:0 1px 3px #000a}
+#call .avatar{background:#ffffff26}
+#call.video.live .who{top:14px;inset-inline:14px 130px;align-items:flex-start;gap:2px}
+#call.video.live .avatar{display:none}
+#call .buttons{position:absolute;inset-inline:0;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:14px}
+#call .buttons button{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:#fff;font-size:calc(12px*var(--fs,1));text-shadow:0 1px 3px #000;min-width:64px}
+#call .buttons i{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#0008;font-style:normal;font-size:22px}
+#call .buttons .off i{background:#fff;text-shadow:none;color:#000}
+#call .buttons .red i{background:#d93025}
+#call .buttons .green i{background:#1e9e57}
+header .ghost.icon svg{display:block}
+#call .near.back{transform:none}
