@@ -290,3 +290,5 @@ header .ghost.icon{font-size:17px;padding:6px 9px;flex:none}
 #call .buttons .green i{background:#1e9e57}
 header .ghost.icon svg{display:block}
 #call .near.back{transform:none}
+/* Holding a message opens its menu, so it must not start selecting text instead. */
+@media(pointer:coarse){.m,.m img{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}

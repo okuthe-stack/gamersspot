@@ -1504,3 +1504,34 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     if (user && me) chat ? markRead(q => q.eq('ref', chat.id)) : refreshCounts();
   });
 }
+// Press and hold a message (or right-click it) for its delete options, as in WhatsApp.
+let hold = null, justHeld = false;
+const dropHold = () => { clearTimeout(hold?.timer); hold = null; };
+function openHeld(message) {
+  dropHold();
+  const more = message.querySelector('.more');
+  if (!more || dialog.open) return;
+  justHeld = true;
+  navigator.vibrate?.(30);
+  actions.msgmenu(more.dataset.v, more);
+}
+document.addEventListener('pointerdown', e => {
+  justHeld = false;
+  dropHold();
+  const message = e.target.closest('#main .m');
+  // A voice note's own controls are left alone, so its slider can still be dragged.
+  if (!message || e.button || e.target.closest('audio,.more')) return;
+  hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => openHeld(message), 500) };
+});
+// Moving the finger means scrolling, not holding.
+document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) dropHold(); });
+document.addEventListener('pointerup', dropHold);
+document.addEventListener('pointercancel', dropHold);
+document.addEventListener('contextmenu', e => {
+  const message = e.target.closest('#main .m');
+  if (!message || e.target.closest('audio')) return;
+  e.preventDefault();
+  openHeld(message);
+});
+// Lifting the finger after a hold must not also open the photo or name that was under it.
+window.addEventListener('click', e => { if (justHeld && !e.target.closest('dialog')) { e.preventDefault(); e.stopPropagation(); } justHeld = false; }, true);
