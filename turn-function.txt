@@ -1,0 +1,42 @@
+// GamersSpot "turn" Edge Function: gives a signed-in player the call relay's details.
+// Turn "Verify JWT" OFF for it. The function checks the sign-in itself.
+// The relay's username and password are kept in Secrets, never in the app's files.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const username = Deno.env.get('METERED_USERNAME')?.trim();
+  const credential = Deno.env.get('METERED_PASSWORD')?.trim();
+  if (!username || !credential) return reply({ error: 'relay secrets are missing' }, 500);
+
+  const token = req.headers.get('Authorization')?.replace(/^Bearer /i, '');
+  if (!token) return reply({ error: 'sign in first' }, 401);
+  const secrets = Deno.env.get('SUPABASE_SECRET_KEYS');
+  const db = createClient(Deno.env.get('SUPABASE_URL')!,
+    (secrets && JSON.parse(secrets).default) || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return reply({ error: 'sign in first' }, 401);
+
+  return reply({
+    iceServers: [
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      {
+        urls: [
+          'turn:global.relay.metered.ca:80',
+          'turn:global.relay.metered.ca:80?transport=tcp',
+          'turn:global.relay.metered.ca:443',
+          'turns:global.relay.metered.ca:443?transport=tcp',
+        ],
+        username,
+        credential,
+      },
+    ],
+  });
+});
