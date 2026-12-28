@@ -154,7 +154,9 @@ async function show() {
   } else if (tab === 'settings') {
     await showSettings(mine);
   } else {
-    screen(t('My profile'), `<div class="card mine">${avatar(me.avatar_path, me.username, 112)}<label class="ghost pickphoto">📷 ${t(me.avatar_path ? 'Change photo' : 'Add photo')}<input id="avatarpick" type="file" accept="image/*" hidden></label>${me.avatar_path ? `<button type="button" class="link" data-a="nophoto">${t('Remove photo')}</button>` : ''}<button type="button" class="ghost" data-a="settings">⚙️ ${t('Settings')}</button></div><form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form>` +
+    screen(t('My profile'), `<div class="card mine">${me.avatar_path
+      ? `<button type="button" class="bigphoto" data-a="viewphoto" data-v="${esc(me.avatar_path)}" aria-label="${t('See photo')}">${avatar(me.avatar_path, me.username, 112)}</button>`
+      : avatar('', me.username, 112)}<label class="ghost pickphoto">📷 ${t(me.avatar_path ? 'Change photo' : 'Add photo')}<input id="avatarpick" type="file" accept="image/*" hidden></label>${me.avatar_path ? `<button type="button" class="link" data-a="nophoto">${t('Remove photo')}</button>` : ''}<button type="button" class="ghost" data-a="settings">⚙️ ${t('Settings')}</button></div><form class="card" data-f="profile">${profileFields(me)}<button class="btn">${t('Save')}</button></form>` +
       `<div class="card"><button class="btn" data-a="shareapp">📨 ${t('Invite friends')}</button><button class="ghost" data-a="profile" data-v="${user.id}">${t('View my profile')}</button><button class="ghost" data-a="shareprofile" data-v="${esc(me.username)}">${t('Share my profile')}</button><button class="ghost" data-a="feedback">💬 ${t('Send feedback')}</button></div>` +
       (status.admin ? `<div class="card"><button class="btn" data-a="tab" data-v="mod">${t('Moderation')}</button></div>` : ''));
   }
