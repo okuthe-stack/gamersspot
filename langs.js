@@ -441,6 +441,9 @@ const DICT = {
   "Delivered": "Umefika",
   "Read": "Umesomwa",
   "Earlier message": "Ujumbe wa awali",
+  "Pin chat": "Bandika mazungumzo",
+  "Unpin chat": "Ondoa kibandiko",
+  "Mark as read": "Weka kuwa imesomwa",
 },
 'fr': {
   "Find": "Accueil",
@@ -864,6 +867,9 @@ const DICT = {
   "Delivered": "Distribué",
   "Read": "Lu",
   "Earlier message": "Message précédent",
+  "Pin chat": "Épingler la discussion",
+  "Unpin chat": "Détacher la discussion",
+  "Mark as read": "Marquer comme lu",
 },
 'ar': {
   "Find": "الرئيسية",
@@ -1287,6 +1293,9 @@ const DICT = {
   "Delivered": "وصلت",
   "Read": "قُرئت",
   "Earlier message": "رسالة سابقة",
+  "Pin chat": "تثبيت المحادثة",
+  "Unpin chat": "إلغاء التثبيت",
+  "Mark as read": "وضع علامة مقروء",
 },
 'es': {
   "Find": "Inicio",
@@ -1710,6 +1719,9 @@ const DICT = {
   "Delivered": "Entregado",
   "Read": "Leído",
   "Earlier message": "Mensaje anterior",
+  "Pin chat": "Fijar chat",
+  "Unpin chat": "Desfijar chat",
+  "Mark as read": "Marcar como leído",
 },
 'pt': {
   "Find": "Início",
@@ -2133,6 +2145,9 @@ const DICT = {
   "Delivered": "Entregue",
   "Read": "Lida",
   "Earlier message": "Mensagem anterior",
+  "Pin chat": "Fixar conversa",
+  "Unpin chat": "Desafixar conversa",
+  "Mark as read": "Marcar como lida",
 },
 'tr': {
   "Find": "Ana sayfa",
@@ -2556,6 +2571,9 @@ const DICT = {
   "Delivered": "İletildi",
   "Read": "Okundu",
   "Earlier message": "Önceki mesaj",
+  "Pin chat": "Sohbeti sabitle",
+  "Unpin chat": "Sabitlemeyi kaldır",
+  "Mark as read": "Okundu olarak işaretle",
 },
 'pl': {
   "Find": "Start",
@@ -2979,6 +2997,9 @@ const DICT = {
   "Delivered": "Dostarczono",
   "Read": "Przeczytano",
   "Earlier message": "Wcześniejsza wiadomość",
+  "Pin chat": "Przypnij czat",
+  "Unpin chat": "Odepnij czat",
+  "Mark as read": "Oznacz jako przeczytane",
 },
 'uz': {
   "Find": "Bosh sahifa",
@@ -3402,6 +3423,9 @@ const DICT = {
   "Delivered": "Yetkazildi",
   "Read": "O‘qildi",
   "Earlier message": "Oldingi xabar",
+  "Pin chat": "Chatni mahkamlash",
+  "Unpin chat": "Mahkamlashni bekor qilish",
+  "Mark as read": "O‘qilgan deb belgilash",
 },
 'ru': {
   "Find": "Главная",
@@ -3825,5 +3849,8 @@ const DICT = {
   "Delivered": "Доставлено",
   "Read": "Прочитано",
   "Earlier message": "Более раннее сообщение",
+  "Pin chat": "Закрепить чат",
+  "Unpin chat": "Открепить чат",
+  "Mark as read": "Отметить как прочитанное",
 },
 };

@@ -39,7 +39,7 @@ const oops = e => alert(errorText(e.message || 'Something went wrong. Check your
 const langButton = () => `<button type="button" class="ghost" data-a="lang">🌍 ${LANGS[lang].name} ▾</button>`;
 let shownBar = '';
 const screen = (title, body, { bar = '', nav = true, action = '' } = {}) => {
-  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' || tab === 'settings' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}${chat && !chat.group ? avatar(chat.photo, chat.name.slice(1), 36) : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
+  $('#top').innerHTML = `${chat || (cup && tab === 'events') || tab === 'search' || tab === 'player' || tab === 'board' || tab === 'settings' ? `<button class="ghost" data-a="back" aria-label="${t('Back')}">‹</button>` : ''}${chat && !chat.group ? face(chat.other, chat.photo, chat.name.slice(1), 42) : ''}<h1>${esc(title)}${chat ? '<small id="sub"></small>' : ''}</h1>${action}${nav && !chat ? `<button class="ghost bell" data-a="tab" data-v="alerts" aria-label="${t('Notifications')}">🔔${badge(unread)}</button>` : ''}`;
   $('#main').innerHTML = body;
   // Left alone when unchanged, so a new message does not interrupt typing or recording.
   if (bar !== shownBar) $('#bar').innerHTML = shownBar = bar;
@@ -143,10 +143,11 @@ async function show() {
     const cleared = new Set((await run(db.from('chat_clears').select('chat_id'))).map(c => c.chat_id));
     if (mine !== turn) return;
     const latest = c => c.messages[0]?.created_at || c.created_at;
-    chats.sort((a, b) => latest(b).localeCompare(latest(a)));
+    const pinned = pins();
+    chats.sort((a, b) => pinned.includes(b.id) - pinned.includes(a.id) || latest(b).localeCompare(latest(a)));
     screen(t('Chats'), `<form class="card" data-f="squad"><b>${t('New squad')}</b><input name="name" maxlength="40" placeholder="${t('Squad name')}" required>
       <input name="players" placeholder="${t('Usernames, separated by commas')}" autocapitalize="none" required><button class="btn">${t('Create squad')}</button></form>` +
-      (chats.filter(c => c.messages.length || !cleared.has(c.id)).map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : avatar(photoOf(c), title(c).slice(1), 40)}<b>${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(chatPreview(c.messages[0]?.body))}</p></button>`).join('')
+      (chats.filter(c => c.messages.length || !cleared.has(c.id)).map(c => `<button class="item" data-a="open" data-v="${c.id}" data-g="${c.is_group}" data-n="${esc(title(c))}" data-o="${other(c)}" data-photo="${esc(photoOf(c))}">${c.is_group ? '' : face(other(c), photoOf(c), title(c).slice(1), 44)}<b>${pinned.includes(c.id) ? '📌 ' : ''}${esc(title(c))}</b>${c.is_group ? '' : dot(other(c))}<p class="mut">${esc(chatPreview(c.messages[0]?.body))}</p></button>`).join('')
         || `<p class="card mut">${t('No chats yet. Message someone from Find.')}</p>`));
   } else if (tab === 'settings') {
     await showSettings(mine);
@@ -754,6 +755,8 @@ async function deleteAccount() {
   alert(t('Your account has been deleted.'));
 }
 // Profile photos. Without one, the first letter of the name is shown.
+// The same picture, but tapping it opens it.
+const face = (id, path, name, size) => avatar(path, name, size).replace('<span ', `<span role="button" tabindex="0" data-a="face" data-v="${esc(id)}" data-p="${esc(path)}" data-n="${esc(name)}" `);
 const avatarUrl = path => db.storage.from('avatars').getPublicUrl(path).data.publicUrl;
 const avatar = (path, name, size) => `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 2.2)}px">${path
   ? `<img src="${esc(avatarUrl(path))}" alt="" loading="lazy">` : esc((name || '?')[0].toUpperCase())}</span>`;
@@ -1185,12 +1188,23 @@ const actions = {
     return false;
   },
   async hidemsg(v) { dialog.close(); await run(db.rpc('hide_message', { p_message: Number(v) })); },
-  chatmenu() {
+  async chatmenu() {
+    // Someone already blocked is offered the way back instead.
+    const blocked = !chat.group && (await run(db.from('blocks').select('blocked').eq('blocked', chat.other))).length > 0;
     openDialog(`<b>${esc(chat.name)}</b><div class="menu"><button type="button" class="ghost" data-a="clearchat">${t('Delete chat')}</button>${chat.group
       ? `<button type="button" class="ghost" data-a="leave">${t('Leave')}</button>`
+      : blocked ? `<button type="button" class="ghost" data-a="unblock" data-v="${chat.other}">${t('Unblock')}</button>`
       : `<button type="button" class="ghost" data-a="player" data-v="${chat.other}" data-n="${esc(chat.name.slice(1))}">${t('Report or block')}</button>`}<button type="button" class="link" data-a="close">${t('Cancel')}</button></div>`);
     return false;
   },
+  // A tap on someone's picture in chats shows it large.
+  face(v, el) {
+    const { p: path, n: name } = el.dataset;
+    openDialog(`<div class="faceview">${path ? `<img class="full" src="${esc(avatarUrl(path))}" alt="">` : avatar('', name, 200)}<b>@${esc(name)}</b></div>
+      <div class="menu"><button type="button" class="ghost" data-a="faceprofile" data-v="${esc(v)}">${t('View profile')}</button><button type="button" class="link" data-a="close">${t('Close')}</button></div>`);
+    return false;
+  },
+  faceprofile(v) { dialog.close(); chat = null; actions.profile(v); },
   async clearchat() {
     dialog.close();
     if (!confirm(t('Delete this chat for you? The others keep their copy.'))) return false;
@@ -1232,7 +1246,7 @@ const actions = {
     await run(db.from('clips').delete().eq('id', v));
     await run(db.storage.from('clips').remove([el.dataset.path]));
   },
-  async unblock(v) { await run(db.from('blocks').delete().eq('blocked', v)); },
+  async unblock(v) { dialog.close(); await run(db.from('blocks').delete().eq('blocked', v)); },
   async pushon() {
     // The permission question must come first, while the tap still counts.
     if (await Notification.requestPermission() !== 'granted') return;
@@ -1556,11 +1570,18 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 // Press and hold a message (or right-click it) for its delete options, as in WhatsApp.
 let hold = null, justHeld = false;
+const HOLDABLE = '#main .m, #main .item[data-a=open]';  // a message, or a chat in the list
 const dropHold = () => { clearTimeout(hold?.timer); hold = null; };
 function openHeld(message) {
   dropHold();
+  if (dialog.open) return;
+  if (message.classList.contains('item')) {
+    justHeld = true;
+    navigator.vibrate?.(30);
+    return actions.chatrow(message).catch(oops);
+  }
   const more = message.querySelector('.more');
-  if (!more || dialog.open) return;
+  if (!more) return;
   justHeld = true;
   navigator.vibrate?.(30);
   actions.msgmenu(more.dataset.v, more);
@@ -1568,7 +1589,7 @@ function openHeld(message) {
 document.addEventListener('pointerdown', e => {
   justHeld = false;
   dropHold();
-  const message = e.target.closest('#main .m');
+  const message = e.target.closest(HOLDABLE);
   // A voice note's own controls are left alone, so its slider can still be dragged.
   if (!message || e.button || e.target.closest('audio,.more,.reactions')) return;
   hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => openHeld(message), 500) };
@@ -1578,13 +1599,14 @@ document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX
 document.addEventListener('pointerup', dropHold);
 document.addEventListener('pointercancel', dropHold);
 document.addEventListener('contextmenu', e => {
-  const message = e.target.closest('#main .m');
+  const message = e.target.closest(HOLDABLE);
   if (!message || e.target.closest('audio')) return;
   e.preventDefault();
   openHeld(message);
 });
-// Lifting the finger after a hold must not also open the photo or name that was under it.
-window.addEventListener('click', e => { if (justHeld && !e.target.closest('dialog')) { e.preventDefault(); e.stopPropagation(); } justHeld = false; }, true);
+// Lifting the finger after a hold must not also press what was under it, or a button in the menu that
+// has just appeared there. The next touch starts afresh; keyboard presses (detail 0) always count.
+window.addEventListener('click', e => { if (justHeld && e.detail) { e.preventDefault(); e.stopPropagation(); } justHeld = false; }, true);
 
 // Ticks, replies and reactions in chats.
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
@@ -1631,3 +1653,39 @@ function paintReply() {
 }
 const withReply = message => replyTo?.chat === message.chat_id ? { ...message, reply_to: replyTo.id } : message;
 function sentReply(id) { if (replyTo?.chat === id) { replyTo = null; paintReply(); } }
+
+// Chats kept at the top of the list, remembered on this device.
+function pins() { try { const list = JSON.parse(localStorage.getItem('pins:' + user.id)); return Array.isArray(list) ? list : []; } catch { return []; } }
+// Press and hold a chat in the list for what can be done with it.
+Object.assign(actions, {
+  async chatrow(row) {
+    const { v: id, n: name, o: other, g } = row.dataset;
+    const group = g === 'true';
+    const blocked = !group && (await run(db.from('blocks').select('blocked').eq('blocked', other))).length > 0;
+    const button = (action, label, extra = '') => `<button type="button" class="ghost" data-a="${action}" data-v="${esc(id)}" ${extra}>${label}</button>`;
+    openDialog(`<b>${esc(name)}</b><div class="menu">${button('pinchat', '📌 ' + t(pins().includes(id) ? 'Unpin chat' : 'Pin chat'))}${button('readchat', '✓ ' + t('Mark as read'))}` +
+      (group ? button('leavechat', t('Leave')) : button('faceprofile', t('View profile'), `data-v="${esc(other)}"`).replace(`data-v="${esc(id)}" `, '') +
+        `<button type="button" class="ghost" data-a="${blocked ? 'unblock' : 'player'}" data-v="${esc(other)}" data-n="${esc(name.slice(1))}">${t(blocked ? 'Unblock' : 'Report or block')}</button>`) +
+      button('deletechat', '🗑 ' + t('Delete chat')) + `<button type="button" class="link" data-a="close">${t('Cancel')}</button></div>`);
+  },
+  pinchat(id) {
+    dialog.close();
+    const list = pins();
+    try { localStorage.setItem('pins:' + user.id, JSON.stringify(list.includes(id) ? list.filter(x => x !== id) : [...list, id])); } catch {}
+  },
+  async readchat(id) {
+    dialog.close();
+    await markRead(q => q.eq('ref', id));
+    await db.rpc('mark_chat_read', { p_chat: id, p_receipt: receiptsOn() });
+  },
+  async deletechat(id) {
+    dialog.close();
+    if (!confirm(t('Delete this chat for you? The others keep their copy.'))) return false;
+    await run(db.rpc('clear_chat', { p_chat: id }));
+  },
+  async leavechat(id) {
+    dialog.close();
+    if (!confirm(t('Leave this squad?'))) return false;
+    await run(db.from('chat_members').delete().match({ chat_id: id, user_id: user.id }));
+  },
+});
